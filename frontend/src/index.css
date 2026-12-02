@@ -3,29 +3,43 @@
 @tailwind utilities;
 
 :root {
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-  color-scheme: dark;
+  font-family: "Pretendard Variable", Pretendard, -apple-system, BlinkMacSystemFont, "Segoe UI", "Malgun Gothic", Roboto, sans-serif;
+  color-scheme: light;
 }
 
 body {
   margin: 0;
-  background-color: #0B0F19;
-  color: #F3F4F6;
+  background-color: #F8FAFC;
+  color: #0F172A;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Custom scrollbar for data tables and deliberation feeds */
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Editorial light scrollbar */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
 }
 ::-webkit-scrollbar-track {
-  background: #111827;
+  background: #F1F5F9;
 }
 ::-webkit-scrollbar-thumb {
-  background: #374151;
+  background: #CBD5E1;
   border-radius: 3px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #4B5563;
+  background: #94A3B8;
+}
+
+@media print {
+  body {
+    background-color: #FFFFFF !important;
+  }
+  header, nav, .no-print {
+    display: none !important;
+  }
 }

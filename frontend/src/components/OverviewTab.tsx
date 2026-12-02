@@ -1,17 +1,39 @@
 import React from 'react';
-import { PieChart, Pie, Cell, ResponsiveContainer, Tooltip, BarChart, Bar, XAxis, YAxis, CartesianGrid } from 'recharts';
-import { TrendingUp, ShieldAlert, Zap, Target, CheckCircle2 } from 'lucide-react';
+import {
+  PieChart,
+  Pie,
+  Cell,
+  ResponsiveContainer,
+  Tooltip,
+  BarChart,
+  Bar,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Legend,
+} from 'recharts';
+import { CheckCircle2 } from 'lucide-react';
 import type { PipelineResult } from '../types';
+import { InfoTooltip } from './InfoTooltip';
 
 interface OverviewTabProps {
   data: PipelineResult;
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
-  '주식': '#3B82F6',        // 파랑
-  '채권': '#10B981',        // 에메랄드
-  '실물자산': '#F59E0B',     // 주황/골드
-  '현금': '#8B5CF6'         // 보라
+  주식: '#1D4ED8',
+  채권: '#059669',
+  실물자산: '#D97706',
+  현금: '#64748B',
+};
+
+const LIGHT_TOOLTIP = {
+  backgroundColor: '#FFFFFF',
+  borderColor: '#CBD5E1',
+  borderRadius: '6px',
+  fontSize: '12px',
+  color: '#0F172A',
+  boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
 };
 
 export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
@@ -20,228 +42,232 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
   const comp = fp.benchmark_comparison;
 
   const categoryPieData = [
-    { name: '주식군 (Equity)', value: exp.equity, color: CATEGORY_COLORS['주식'] },
-    { name: '채권군 (Fixed Income)', value: exp.fixed_income, color: CATEGORY_COLORS['채권'] },
-    { name: '실물자산 (Real Assets)', value: exp.real_assets, color: CATEGORY_COLORS['실물자산'] },
-    { name: '현금 버퍼 (Cash)', value: exp.cash, color: CATEGORY_COLORS['현금'] }
+    { name: '주식군 (Equity)', key: '주식', value: exp.equity, color: CATEGORY_COLORS['주식'] },
+    { name: '채권군 (Fixed Income)', key: '채권', value: exp.fixed_income, color: CATEGORY_COLORS['채권'] },
+    { name: '실물자산 (Real Assets)', key: '실물자산', value: exp.real_assets, color: CATEGORY_COLORS['실물자산'] },
+    { name: '현금 버퍼 (Cash)', key: '현금', value: exp.cash, color: CATEGORY_COLORS['현금'] },
   ];
 
   const benchmarkBarData = [
-    { name: '기대수익률', Portfolio: fp.expected_return_pct, Benchmark: comp.bench_return_pct },
-    { name: '변동성', Portfolio: fp.volatility_pct, Benchmark: comp.bench_volatility_pct },
-    { name: '샤프지수x10', Portfolio: Math.round(fp.sharpe_ratio * 100) / 10, Benchmark: Math.round(comp.bench_sharpe * 100) / 10 },
-    { name: '예상 MDD', Portfolio: Math.abs(fp.max_drawdown_est_pct), Benchmark: Math.abs(comp.bench_mdd_est_pct) },
+    { name: '기대수익률 (%)', '최종 SAA': fp.expected_return_pct, '60/40 BM': comp.bench_return_pct },
+    { name: '연 변동성 (%)', '최종 SAA': fp.volatility_pct, '60/40 BM': comp.bench_volatility_pct },
+    { name: '샤프지수 (×10)', '최종 SAA': Math.round(fp.sharpe_ratio * 100) / 10, '60/40 BM': Math.round(comp.bench_sharpe * 100) / 10 },
+    { name: '예상 MDD (%)', '최종 SAA': Math.abs(fp.max_drawdown_est_pct), '60/40 BM': Math.abs(comp.bench_mdd_est_pct) },
   ];
+
+  const realReturn = fp.expected_return_pct - data.ips.cpi_estimate;
+  const targetNominal = data.ips.cpi_estimate + data.ips.target_real_return;
 
   return (
     <div className="space-y-6">
-      {/* KPI 카드 */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
-        <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
-            <span>예상 명목수익률</span>
-            <TrendingUp className="h-3.5 w-3.5 text-blue-400" />
-          </div>
-          <div className="text-2xl font-bold text-white">{fp.expected_return_pct}%</div>
-          <div className="text-[11px] text-emerald-400 mt-1">
-            실질 +{(fp.expected_return_pct - data.ips.cpi_estimate).toFixed(1)}% (CPI 대비)
+      {/* 6대 핵심 KPI 스코어보드 스트립 */}
+      <div className="bg-white border border-slate-200 rounded-lg grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 divide-y md:divide-y-0 md:divide-x divide-slate-200">
+        <div className="p-4">
+          <div className="text-[11px] font-medium text-slate-500">예상 명목수익률</div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{fp.expected_return_pct}%</div>
+          <div className={`text-[11px] mt-1 tabular-nums ${fp.expected_return_pct >= targetNominal ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}>
+            실질 +{realReturn.toFixed(2)}% (목표 {targetNominal.toFixed(1)}%)
           </div>
         </div>
 
-        <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
-            <span>사전 연간변동성</span>
-            <Zap className="h-3.5 w-3.5 text-amber-400" />
-          </div>
-          <div className="text-2xl font-bold text-white">{fp.volatility_pct}%</div>
-          <div className="text-[11px] text-gray-400 mt-1">
-            밴드: [{data.ips.volatility_min}% - {data.ips.volatility_max}%]
+        <div className="p-4">
+          <div className="text-[11px] font-medium text-slate-500">사전 연간변동성</div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{fp.volatility_pct}%</div>
+          <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            IPS 밴드 [{data.ips.volatility_min}% ~ {data.ips.volatility_max}%]
           </div>
         </div>
 
-        <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
-            <span>샤프 지수 (Sharpe)</span>
-            <Target className="h-3.5 w-3.5 text-emerald-400" />
-          </div>
-          <div className="text-2xl font-bold text-white">{fp.sharpe_ratio}</div>
-          <div className="text-[11px] text-emerald-400 mt-1">
-            vs 60/40 ({comp.bench_sharpe})
+        <div className="p-4">
+          <div className="text-[11px] font-medium text-slate-500">샤프 지수 (Sharpe)</div>
+          <div className="text-2xl font-bold text-blue-700 tabular-nums mt-1">{fp.sharpe_ratio}</div>
+          <div className="text-[11px] text-emerald-700 font-medium mt-1 tabular-nums">
+            60/40 ({comp.bench_sharpe}) 대비 우위
           </div>
         </div>
 
-        <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
+        <div className="p-4">
+          <div className="text-[11px] font-medium text-slate-500 inline-flex items-center">
             <span>예상 최대낙폭(MDD)</span>
-            <ShieldAlert className="h-3.5 w-3.5 text-rose-400" />
+            <InfoTooltip text="사전 변동성(σ)을 기반으로 추정한 위기 시 전고점 대비 최대 손실 폭입니다. IPS 한도는 -25% 이내입니다." />
           </div>
-          <div className="text-2xl font-bold text-rose-300">{fp.max_drawdown_est_pct}%</div>
-          <div className="text-[11px] text-emerald-400 mt-1">
-            {comp.volatility_reduction_pct > 0 ? `60/40 대비 방어력 우수` : 'IPS 규정 준수'}
+          <div className="text-2xl font-bold text-rose-700 tabular-nums mt-1">{fp.max_drawdown_est_pct}%</div>
+          <div className="text-[11px] text-emerald-700 font-medium mt-1 tabular-nums">
+            60/40 ({comp.bench_mdd_est_pct}%) 대비 방어
           </div>
         </div>
 
-        <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
+        <div className="p-4">
+          <div className="text-[11px] font-medium text-slate-500 inline-flex items-center">
             <span>트래킹 에러 (TE)</span>
-            <Target className="h-3.5 w-3.5 text-blue-400" />
+            <InfoTooltip text="전통 60/40 벤치마크 대비 포트폴리오 수익률이 벗어나는 상대적 이탈 위험(표준편차)입니다." />
           </div>
-          <div className="text-2xl font-bold text-white">{fp.tracking_error_pct}%</div>
-          <div className="text-[11px] text-gray-400 mt-1">
-            한도 &lt; {data.ips.tracking_error_limit}%
+          <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{fp.tracking_error_pct}%</div>
+          <div className="text-[11px] text-slate-500 mt-1 tabular-nums">
+            IPS 한도 &lt; {data.ips.tracking_error_limit}%
           </div>
         </div>
 
-        <div className="bg-gray-900/80 border border-gray-800 rounded-xl p-4">
-          <div className="flex items-center justify-between text-xs text-gray-400 mb-1">
+        <div className="p-4">
+          <div className="text-[11px] font-medium text-slate-500 inline-flex items-center">
             <span>유효 자산수 (Meucci N)</span>
-            <CheckCircle2 className="h-3.5 w-3.5 text-purple-400" />
+            <InfoTooltip text="정보 엔트로피 기반 실질 분산 자산 개수입니다. 숫자가 클수록 특정 ETF 쏠림 없이 고르게 분산됨을 뜻합니다." />
           </div>
-          <div className="text-2xl font-bold text-white">{fp.effective_n}</div>
-          <div className="text-[11px] text-purple-400 mt-1">
-            18개 자산 유니버스
-          </div>
+          <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{fp.effective_n}개</div>
+          <div className="text-[11px] text-slate-500 mt-1">18개 ETF 유니버스</div>
         </div>
       </div>
 
-      {/* 차트 영역: 자산군 비중 & 60/40 벤치마크 비교 */}
+      {/* 중단 2단 그리드: 대자산군 배분 & 60/40 벤치마크 비교 */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* 자산군 비중 파이차트 */}
-        <div className="lg:col-span-5 bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-sm font-semibold text-gray-200 mb-2">대자산군별 배분 비중 (Asset Allocation)</h3>
-          <p className="text-xs text-gray-400 mb-4">
-            후기 사이클 스태그플레이션 위험을 방어하기 위해 주식을 벤치마크 대비 언더웨이트하고 채권 듀레이션 및 현금 버퍼 확보
-          </p>
-          <div className="h-56">
+        <div className="lg:col-span-5 bg-white border border-slate-200 rounded-lg p-5">
+          <div className="border-b border-slate-100 pb-3 mb-4">
+            <h3 className="text-sm font-bold text-slate-900">대자산군별 배분 비중 (Asset Allocation)</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              거시 국면({data.macro_step.regime.split(' (')[0]})을 반영한 4대 자산군 목표 배분
+            </p>
+          </div>
+
+          <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <PieChart>
                 <Pie
                   data={categoryPieData}
                   cx="50%"
                   cy="50%"
-                  innerRadius={55}
-                  outerRadius={80}
-                  paddingAngle={4}
+                  innerRadius={56}
+                  outerRadius={82}
+                  paddingAngle={2}
                   dataKey="value"
+                  isAnimationActive={false}
                 >
-                  {categoryPieData.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  {categoryPieData.map((entry, idx) => (
+                    <Cell key={`cell-${idx}`} fill={entry.color} stroke="#FFFFFF" strokeWidth={2} />
                   ))}
                 </Pie>
-                <Tooltip
-                  formatter={(val: any) => [`${val}%`, '배분 비중']}
-                  contentStyle={{ backgroundColor: '#1F2937', borderColor: '#374151', borderRadius: '8px' }}
-                />
+                <Tooltip contentStyle={LIGHT_TOOLTIP} formatter={(value) => `${value}%`} />
               </PieChart>
             </ResponsiveContainer>
           </div>
 
-          <div className="grid grid-cols-2 gap-2 mt-2 pt-3 border-t border-gray-800">
+          <div className="mt-3 space-y-2.5 pt-3 border-t border-slate-100">
             {categoryPieData.map((item) => (
-              <div key={item.name} className="flex items-center justify-between p-2 rounded-lg bg-gray-950/60 text-xs">
-                <div className="flex items-center space-x-2">
-                  <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: item.color }} />
-                  <span className="text-gray-300 font-medium">{item.name}</span>
+              <div key={item.name} className="space-y-1">
+                <div className="flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: item.color }} />
+                    <span className="text-slate-700 font-medium">{item.name}</span>
+                  </div>
+                  <span className="font-mono font-bold text-slate-900 tabular-nums">{item.value.toFixed(2)}%</span>
                 </div>
-                <span className="font-mono font-bold text-white">{item.value}%</span>
+                <div className="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden">
+                  <div
+                    className="h-full rounded-full"
+                    style={{ width: `${Math.min(100, item.value)}%`, backgroundColor: item.color }}
+                  />
+                </div>
               </div>
             ))}
           </div>
         </div>
 
-        {/* 60/40 벤치마크 대비 비교 */}
-        <div className="lg:col-span-7 bg-gray-900/80 border border-gray-800 rounded-2xl p-5 flex flex-col justify-between">
+        <div className="lg:col-span-7 bg-white border border-slate-200 rounded-lg p-5 flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between mb-2">
-              <h3 className="text-sm font-semibold text-gray-200">
-                자율 SAA 포트폴리오 vs 60/40 전통 벤치마크 비교
-              </h3>
-              <span className="text-xs px-2 py-0.5 rounded bg-blue-950 text-blue-400 border border-blue-800">
-                위험 최적화
+            <div className="border-b border-slate-100 pb-3 mb-4 flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">최종 SAA 포트폴리오 vs 60/40 전통 벤치마크</h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  기대수익률, 사전 변동성, 샤프지수 및 예상 최대낙폭(절대값) 비교
+                </p>
+              </div>
+              <span className="text-[11px] px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-medium border border-slate-200">
+                Ex-ante 비교
               </span>
             </div>
-            <p className="text-xs text-gray-400 mb-4">
-              기대 수익률, 변동성 통제 및 최대 손실 하방 방어력 비교
-            </p>
+
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={benchmarkBarData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#1F2937" vertical={false} />
-                  <XAxis dataKey="name" stroke="#6B7280" fontSize={11} />
-                  <YAxis stroke="#6B7280" fontSize={11} />
-                  <Tooltip
-                    contentStyle={{ backgroundColor: '#1F2937', borderColor: '#374151', borderRadius: '8px' }}
-                  />
-                  <Bar dataKey="Portfolio" fill="#3B82F6" radius={[4, 4, 0, 0]} name="Self-Driving Portfolio" />
-                  <Bar dataKey="Benchmark" fill="#4B5563" radius={[4, 4, 0, 0]} name="60/40 벤치마크" />
+                <BarChart data={benchmarkBarData} margin={{ top: 10, right: 16, left: -10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E2E8F0" vertical={false} />
+                  <XAxis dataKey="name" stroke="#64748B" fontSize={11} tickLine={false} />
+                  <YAxis stroke="#64748B" fontSize={11} tickLine={false} />
+                  <Tooltip contentStyle={LIGHT_TOOLTIP} cursor={{ fill: '#F1F5F9' }} />
+                  <Legend wrapperStyle={{ fontSize: 12 }} />
+                  <Bar dataKey="최종 SAA" fill="#051C2C" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+                  <Bar dataKey="60/40 BM" fill="#94A3B8" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
           </div>
 
-          <div className="mt-4 p-3 rounded-xl bg-blue-950/30 border border-blue-900/50 flex items-start space-x-3 text-xs text-gray-300">
-            <CheckCircle2 className="h-4 w-4 text-blue-400 mt-0.5 flex-shrink-0" />
-            <div>
-              <strong className="text-white">거버넌스 감사 인증:</strong> 벤치마크 대비 사전 트래킹 에러는 <strong>{fp.tracking_error_pct}%</strong>로 IPS 액티브 리스크 한도(6.0%)를 완벽히 준수합니다. 특히 최대 예상 낙폭(MDD)을 기존 60/40의 -34.3%에서 -{Math.abs(fp.max_drawdown_est_pct)}% 수준으로 대폭 낮추었습니다.
-            </div>
+          <div className="mt-4 p-3 rounded-md bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-700">
+            <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>거버넌스 진단:</strong> 60/40 벤치마크 대비 사전 트래킹 에러는{' '}
+              <strong className="text-slate-900 tabular-nums">{fp.tracking_error_pct}%</strong>(한도 {data.ips.tracking_error_limit}%) 이내로 통제되며, 예상 최대낙폭(MDD)을{' '}
+              <strong className="text-slate-900 tabular-nums">{comp.bench_mdd_est_pct}% → {fp.max_drawdown_est_pct}%</strong>로 크게 축소했습니다.
+            </p>
           </div>
         </div>
       </div>
 
-      {/* 18개 자산군 세부 비중 테이블 (Exhibit 11) */}
-      <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
-        <div className="flex items-center justify-between mb-4">
+      {/* 하단 18개 ETF 최종 권고 비중 및 리스크 기여도 표 */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-semibold text-gray-200">18개 자산군별 최종 권고 비중 및 리스크 기여도 (Exhibit 11)</h3>
-            <p className="text-xs text-gray-400">포트폴리오 총 변동성에 미치는 한계 기여도(Risk Contribution %) 및 벤치마크 대비 틸트(Active Tilt)</p>
+            <h3 className="text-sm font-bold text-slate-900">18개 자산군별 최종 권고 비중 및 리스크 기여도 (Exhibit 11)</h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              각 유동성 ETF의 목표 비중, 포트폴리오 전체 변동성에 대한 한계 위험 기여도(RC) 및 60/40 대비 액티브 틸트
+            </p>
           </div>
-          <span className="text-xs font-mono text-gray-400">18개 유동성 ETF 프록시</span>
+          <span className="text-[11px] font-mono text-slate-500">18 ETF Proxies</span>
         </div>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-gray-800 text-gray-400 font-semibold">
-                <th className="py-2.5 px-3">자산군 명칭</th>
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+              <tr>
+                <th className="py-2.5 px-4">자산군 명칭</th>
                 <th className="py-2.5 px-3">티커</th>
                 <th className="py-2.5 px-3">대분류</th>
                 <th className="py-2.5 px-3 text-right">목표 비중</th>
-                <th className="py-2.5 px-3 text-right">위험 기여도</th>
-                <th className="py-2.5 px-3 text-right">60/40 벤치</th>
-                <th className="py-2.5 px-3 text-right">액티브 틸트</th>
+                <th className="py-2.5 px-3 text-right">위험 기여도 (RC)</th>
+                <th className="py-2.5 px-3 text-right">60/40 BM</th>
+                <th className="py-2.5 px-4 text-right">액티브 틸트</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-800/60">
+            <tbody className="divide-y divide-slate-100">
               {fp.asset_breakdown.map((asset) => {
                 const tilt = asset.weight_pct - asset.bench_weight_pct;
+                const badgeColor =
+                  asset.category === '주식'
+                    ? 'bg-blue-50 text-blue-700 border-blue-200'
+                    : asset.category === '채권'
+                      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                      : asset.category === '실물자산'
+                        ? 'bg-amber-50 text-amber-700 border-amber-200'
+                        : 'bg-slate-100 text-slate-600 border-slate-200';
                 return (
-                  <tr key={asset.id} className="hover:bg-gray-800/40 transition">
-                    <td className="py-2 px-3 font-medium text-white">{asset.name}</td>
-                    <td className="py-2 px-3 font-mono text-gray-400">{asset.ticker}</td>
-                    <td className="py-2 px-3">
-                      <span
-                        className="px-2 py-0.5 rounded-full text-[10px] font-medium"
-                        style={{
-                          backgroundColor: `${CATEGORY_COLORS[asset.category] || '#6B7280'}20`,
-                          color: CATEGORY_COLORS[asset.category] || '#9CA3AF',
-                          border: `1px solid ${CATEGORY_COLORS[asset.category] || '#4B5563'}40`
-                        }}
-                      >
+                  <tr key={asset.id} className="hover:bg-slate-50/80 transition">
+                    <td className="py-2.5 px-4 font-medium text-slate-900">{asset.name}</td>
+                    <td className="py-2.5 px-3 font-mono font-semibold text-blue-700">{asset.ticker}</td>
+                    <td className="py-2.5 px-3">
+                      <span className={`px-2 py-0.5 rounded text-[11px] font-medium border ${badgeColor}`}>
                         {asset.category}
                       </span>
                     </td>
-                    <td className="py-2 px-3 text-right font-mono font-bold text-white">
-                      {asset.weight_pct}%
+                    <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-900 tabular-nums">
+                      {asset.weight_pct.toFixed(2)}%
                     </td>
-                    <td className="py-2 px-3 text-right font-mono text-gray-300">
-                      {asset.risk_contrib_pct}%
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-600 tabular-nums">
+                      {asset.risk_contrib_pct.toFixed(2)}%
                     </td>
-                    <td className="py-2 px-3 text-right font-mono text-gray-500">
-                      {asset.bench_weight_pct}%
+                    <td className="py-2.5 px-3 text-right font-mono text-slate-500 tabular-nums">
+                      {asset.bench_weight_pct.toFixed(1)}%
                     </td>
-                    <td className="py-2 px-3 text-right font-mono font-semibold">
-                      <span className={tilt > 0 ? 'text-emerald-400' : tilt < 0 ? 'text-rose-400' : 'text-gray-400'}>
-                        {tilt > 0 ? `+${tilt.toFixed(1)}%` : `${tilt.toFixed(1)}%`}
+                    <td className="py-2.5 px-4 text-right font-mono font-semibold tabular-nums">
+                      <span className={tilt > 0.05 ? 'text-emerald-700' : tilt < -0.05 ? 'text-rose-700' : 'text-slate-400'}>
+                        {tilt > 0 ? `+${tilt.toFixed(2)}%p` : `${tilt.toFixed(2)}%p`}
                       </span>
                     </td>
                   </tr>

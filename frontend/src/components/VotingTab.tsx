@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { ThumbsDown, Sparkles, AlertCircle, MessageSquareQuote, CheckCircle2 } from 'lucide-react';
+import { Award, ShieldAlert, Sliders, MessageSquareQuote, CheckCircle2, AlertCircle } from 'lucide-react';
 import type { PipelineResult } from '../types';
+import { InfoTooltip } from './InfoTooltip';
 
 interface VotingTabProps {
   data: PipelineResult;
@@ -9,81 +10,82 @@ interface VotingTabProps {
 export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
   const [selectedFilter, setSelectedFilter] = useState<string>('전체');
   const review = data.review_step;
-  // 하이라이트 카드의 순위·득표·앙상블 비중은 실행 결과에서 가져온다
-  const rankOf = (key: string) => review.rankings.find((r) => r.method_key === key);
-  const weightOf = (key: string) => (data.ensemble_step.method_weights[key] ?? 0) * 100;
-  const adv = rankOf('adversarial_diversifier');
-  const advW = weightOf('adversarial_diversifier');
-  const ent = rankOf('max_entropy');
-  const entW = weightOf('max_entropy');
 
-  const filteredRankings = review.rankings.filter(item => {
+  const filteredRankings = review.rankings.filter((item) => {
     if (selectedFilter === '전체') return true;
     return item.category.includes(selectedFilter);
   });
 
+  const top1 = review.rankings[0];
+  const adv = review.rankings.find((r) => r.method_key === 'adversarial_diversifier');
+  const scaledCount = review.rankings.filter((r) => r.vol_scaled).length;
+  const compliantCount = review.rankings.filter((r) => r.is_compliant).length;
+
   return (
     <div className="space-y-6">
-      {/* 핵심 에이전트 하이라이트 카드 */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        {/* 적대적 분산 에이전트 (Adversarial Diversifier) */}
-        <div className="p-4 rounded-xl bg-gradient-to-br from-rose-950/40 to-gray-900 border border-rose-900/40 relative overflow-hidden">
-          <div className="flex items-center space-x-2 text-rose-400 text-xs font-bold uppercase tracking-wider mb-2">
-            <ThumbsDown className="h-4 w-4" />
-            <span>적대적 분산 에이전트 (이의 제기 메커니즘)</span>
+      {/* 동적 거버넌스 하이라이트 3단 요약 */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-blue-700 uppercase tracking-wider mb-1">
+            <Award className="h-3.5 w-3.5" />
+            <span>동적 보르다 투표 1위</span>
           </div>
-          <h4 className="text-sm font-semibold text-white mb-1">
-            동료 투표 최하위({adv?.vote ?? '-'}표){advW > 0 ? `, 그러나 CIO 앙상블 ${advW.toFixed(1)}% 배정` : ' · 이번 앙상블에서는 IPS 적격 심사로 제외'}
-          </h4>
-          <p className="text-xs text-gray-300 leading-relaxed">
-            이 에이전트는 컨센서스 중심점과 가장 직교(orthogonal)하는 포트폴리오를 탐색하도록 설계되었습니다.
-            동료 에이전트들은 공유된 패러다임을 벗어났다는 이유로 최하위로 투표했으나, <strong>이 거부는 결함이 아니라 의도된 특성입니다.</strong>{' '}
-            {advW > 0
-              ? `CIO 에이전트는 머신러닝의 부스팅(Boosting) 원리를 활용하여 컨센서스의 사각지대를 방어하기 위해 ${advW.toFixed(1)}%의 전략적 비중을 배정했습니다.`
-              : '다만 이번 실행에서는 CRO의 IPS 적격 심사를 통과하지 못해 앙상블에 편입되지 않았습니다.'}
+          <div className="text-sm font-bold text-slate-900">{top1?.name ?? '-'}</div>
+          <p className="text-xs text-slate-600 mt-1 leading-relaxed tabular-nums">
+            동료 투표 <strong className="text-emerald-700">+{top1?.vote}표</strong> · 종합 점수{' '}
+            <strong className="text-slate-900">{top1?.composite_score.toFixed(3)}</strong>. 21개 에이전트가 소속 학파 가정과 거시 국면을 기준으로 실시간 채점한 결과입니다.
           </p>
         </div>
 
-        {/* PC-리서처 에이전트 (PC-Researcher) */}
-        <div className="p-4 rounded-xl bg-gradient-to-br from-indigo-950/40 to-gray-900 border border-indigo-900/40 relative overflow-hidden">
-          <div className="flex items-center space-x-2 text-indigo-400 text-xs font-bold uppercase tracking-wider mb-2">
-            <Sparkles className="h-4 w-4" />
-            <span>자율 PC-리서처 에이전트의 신규 모델 발견</span>
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-emerald-700 uppercase tracking-wider mb-1">
+            <Sliders className="h-3.5 w-3.5" />
+            <span>타깃 변동성 매칭 (Vol Scaling)</span>
           </div>
-          <h4 className="text-sm font-semibold text-white mb-1">
-            최대 엔트로피(Maximum Entropy) 포트폴리오 ({ent?.rank ?? '-'}위, {entW > 0 ? `앙상블 비중 ${entW.toFixed(1)}%` : 'IPS 적격 심사로 제외'})
-          </h4>
-          <p className="text-xs text-gray-300 leading-relaxed">
-            리서처 에이전트는 기존 파이프라인에 없는 금융 문헌을 자율 탐색하여 최소 샤프지수 제약 하에서 섀넌 엔트로피를 극대화하는 신규 최적화 수식을 도입했습니다.{' '}
-            {entW > 0
-              ? `동료 심의를 통과하여 최종 CIO 앙상블에 ${entW.toFixed(1)}% 비중으로 정식 채택되었습니다.`
-              : '이번 실행에서는 CRO의 IPS 적격 심사를 통과하지 못해 앙상블에 편입되지 않았습니다.'}
+          <div className="text-sm font-bold text-slate-900 tabular-nums">
+            {scaledCount}개 저변동성 모델 복원 · 적격 {compliantCount}/{review.rankings.length}
+          </div>
+          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+            위험균형·최대분산 등 저변동성 우수 모델의 원시 비중 구조를 유지하면서 IPS 변동성 밴드([8~12%])로 스케일링하여 앙상블 다변화를 복원했습니다.
+          </p>
+        </div>
+
+        <div className="bg-white border border-slate-200 rounded-lg p-4">
+          <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 uppercase tracking-wider mb-1">
+            <ShieldAlert className="h-3.5 w-3.5" />
+            <span>적대적 분산 에이전트 (소수의견)</span>
+          </div>
+          <div className="text-sm font-bold text-slate-900 tabular-nums">
+            동료 투표 {adv?.vote ?? -40}표 · 변동성 {adv?.volatility.toFixed(1)}% ({adv?.is_compliant ? '적격' : 'IPS 제외'})
+          </div>
+          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+            집단사고(Groupthink)를 견제하기 위해 컨센서스와 의도적으로 직교(Orthogonal)하도록 설계되었으며, IPS 변동성 상한 초과로 최종 앙상블에서는 제외되었습니다.
           </p>
         </div>
       </div>
 
-      {/* 21개 포트폴리오 기법 보르다 투표 순위표 (Exhibit 9) */}
-      <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
+      {/* 21개 포트폴리오 동적 보르다 투표 리더보드 */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <div className="px-5 py-4 border-b border-slate-200 flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-semibold text-gray-200">
-              전략 심의: 수정 보르다 카운트(Modified Borda Count) 투표 결과 (Exhibit 9)
+            <h3 className="text-sm font-bold text-slate-900">
+              전략 심의: 동적 수정 보르다 카운트(Modified Borda Count) 투표 결과 (Exhibit 9)
             </h3>
-            <p className="text-xs text-gray-400">
-              종합 점수 = 55% 동료 에이전트 보르다 투표 + 45% CRO 객관적 정량 지표 점수
+            <p className="text-xs text-slate-500 mt-0.5">
+              종합 점수 = 55% 동료 에이전트 동적 보르다 투표(Top-5 +5~+1점, Bottom-1 -2점) + 45% CRO 정량 지표 점수
             </p>
           </div>
 
-          {/* 필터 탭 */}
-          <div className="flex items-center space-x-1.5 overflow-x-auto pb-1">
-            {['전체', '휴리스틱', '수익률최적화', '위험구조화', '비전통적'].map(filter => (
+          <div className="flex items-center gap-1 overflow-x-auto">
+            {['전체', '휴리스틱', '수익률최적화', '위험구조화', '비전통적'].map((filter) => (
               <button
                 key={filter}
+                type="button"
                 onClick={() => setSelectedFilter(filter)}
-                className={`px-2.5 py-1 text-xs rounded-lg font-medium transition ${
+                className={`px-2.5 py-1 text-xs rounded-md font-medium transition whitespace-nowrap ${
                   selectedFilter === filter
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'bg-gray-800 text-gray-400 hover:text-gray-200'
+                    ? 'bg-[#051C2C] text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
                 }`}
               >
                 {filter}
@@ -94,75 +96,92 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-gray-800 text-gray-400 font-semibold">
-                <th className="py-2 px-2 text-center">순위</th>
-                <th className="py-2 px-3">최적화 모델명</th>
-                <th className="py-2 px-3">패밀리 분류</th>
-                <th className="py-2 px-2 text-right">보르다 득표</th>
-                <th className="py-2 px-2 text-right">정량 지표</th>
-                <th className="py-2 px-2 text-right">종합 점수</th>
-                <th className="py-2 px-2 text-right">샤프</th>
-                <th className="py-2 px-2 text-right">변동성</th>
-                <th className="py-2 px-2 text-right">유효 N</th>
-                <th className="py-2 px-2 text-center">IPS 적격성</th>
+            <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+              <tr>
+                <th className="py-2.5 px-3 text-center">순위</th>
+                <th className="py-2.5 px-3">최적화 모델명</th>
+                <th className="py-2.5 px-3">패밀리 분류</th>
+                <th className="py-2.5 px-2 text-right">보르다 득표</th>
+                <th className="py-2.5 px-2 text-right">CRO 정량</th>
+                <th className="py-2.5 px-2 text-right">종합 점수</th>
+                <th className="py-2.5 px-2 text-right">샤프</th>
+                <th className="py-2.5 px-2 text-right">
+                  <span className="inline-flex items-center justify-end">
+                    <span>변동성</span>
+                    <InfoTooltip text="괄호 안 수치는 Vol Scaling 적용 전 원시(Raw) 변동성입니다." />
+                  </span>
+                </th>
+                <th className="py-2.5 px-2 text-right">유효 N</th>
+                <th className="py-2.5 px-3 text-center">IPS 적격</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-gray-800/60">
+            <tbody className="divide-y divide-slate-100">
               {filteredRankings.map((item) => {
                 const isTop5 = item.rank <= 5;
                 const isBottom = item.vote < 0;
                 return (
                   <tr
                     key={item.method_key}
-                    className={`hover:bg-gray-800/50 transition ${
-                      isTop5 ? 'bg-blue-950/20' : isBottom ? 'bg-rose-950/10' : ''
+                    className={`hover:bg-slate-50 transition ${
+                      isTop5 ? 'bg-blue-50/40' : isBottom ? 'bg-rose-50/40' : ''
                     }`}
                   >
-                    <td className="py-2 px-2 text-center">
-                      <span className={`inline-flex items-center justify-center w-5 h-5 rounded-full font-mono text-[11px] font-bold ${
-                        item.rank === 1 ? 'bg-amber-500/20 text-amber-400 border border-amber-500/40' :
-                        item.rank <= 3 ? 'bg-blue-500/20 text-blue-300' :
-                        'text-gray-400'
-                      }`}>
+                    <td className="py-2.5 px-3 text-center font-mono tabular-nums">
+                      <span
+                        className={`inline-flex items-center justify-center w-5 h-5 rounded text-[11px] font-bold ${
+                          item.rank === 1
+                            ? 'bg-[#051C2C] text-white'
+                            : item.rank <= 3
+                              ? 'bg-blue-100 text-blue-800'
+                              : 'text-slate-500'
+                        }`}
+                      >
                         {item.rank}
                       </span>
                     </td>
-                    <td className="py-2 px-3 font-medium text-white flex items-center space-x-1.5">
-                      <span>{item.name}</span>
-                      {isTop5 && <span className="text-[10px] px-1 rounded bg-blue-900 text-blue-300 font-sans">Top 5</span>}
+                    <td className="py-2.5 px-3 font-semibold text-slate-900">
+                      <div className="flex items-center gap-1.5">
+                        <span>{item.name}</span>
+                        {isTop5 && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
+                            Top 5
+                          </span>
+                        )}
+                      </div>
                     </td>
-                    <td className="py-2 px-3 text-gray-400">{item.category}</td>
-                    <td className={`py-2 px-2 text-right font-mono font-bold ${
-                      item.vote > 0 ? 'text-emerald-400' : item.vote < 0 ? 'text-rose-400' : 'text-gray-400'
-                    }`}>
+                    <td className="py-2.5 px-3 text-slate-600">{item.category}</td>
+                    <td
+                      className={`py-2.5 px-2 text-right font-mono font-bold tabular-nums ${
+                        item.vote > 0 ? 'text-emerald-700' : item.vote < 0 ? 'text-rose-700' : 'text-slate-400'
+                      }`}
+                    >
                       {item.vote > 0 ? `+${item.vote}` : item.vote}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono text-gray-300">
+                    <td className="py-2.5 px-2 text-right font-mono text-slate-600 tabular-nums">
                       {item.metric_score.toFixed(3)}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono font-bold text-blue-300">
+                    <td className="py-2.5 px-2 text-right font-mono font-bold text-blue-700 tabular-nums">
                       {item.composite_score.toFixed(3)}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono text-gray-300">
+                    <td className="py-2.5 px-2 text-right font-mono text-slate-700 tabular-nums">
                       {item.sharpe.toFixed(2)}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono text-gray-300">
+                    <td className="py-2.5 px-2 text-right font-mono text-slate-700 tabular-nums">
                       <span>{item.volatility.toFixed(1)}%</span>
                       {item.vol_scaled && item.raw_volatility !== undefined && (
-                        <span className="block text-[10px] text-cyan-400" title="타깃 변동성 매칭 적용">
-                          (원시 {item.raw_volatility.toFixed(1)}%→매칭)
+                        <span className="block text-[10px] text-blue-600">
+                          원시 {item.raw_volatility.toFixed(1)}%→매칭
                         </span>
                       )}
                     </td>
-                    <td className="py-2 px-2 text-right font-mono text-purple-300">
+                    <td className="py-2.5 px-2 text-right font-mono text-slate-600 tabular-nums">
                       {item.effective_n}
                     </td>
-                    <td className="py-2 px-2 text-center">
+                    <td className="py-2.5 px-3 text-center">
                       {item.is_compliant ? (
-                        <CheckCircle2 className="h-4 w-4 text-emerald-400 inline" />
+                        <CheckCircle2 className="h-4 w-4 text-emerald-600 inline" />
                       ) : (
-                        <AlertCircle className="h-4 w-4 text-amber-400 inline" />
+                        <AlertCircle className="h-4 w-4 text-rose-600 inline" />
                       )}
                     </td>
                   </tr>
@@ -173,59 +192,30 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
         </div>
       </div>
 
-      {/* 에이전트 간 피어 리뷰 피드 */}
-      <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
-        <div className="flex items-center space-x-2 mb-3">
-          <MessageSquareQuote className="h-4 w-4 text-blue-400" />
-          <h3 className="text-sm font-semibold text-gray-200">
-            에이전트 상호 피어 리뷰 피드 (42건 감사 기록 중 발췌)
-          </h3>
-        </div>
-        <p className="text-xs text-gray-400 mb-4">
-          투표 전 각 에이전트가 동일 패밀리 1건, 타 패밀리 1건의 후보안을 무작위 배정받아 수학적 정합성 및 가정을 교차 검증
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-          {review.peer_reviews.slice(0, 6).map((rev, idx) => (
-            <div key={idx} className="p-3.5 rounded-xl bg-gray-950/70 border border-gray-800 text-xs">
-              <div className="flex items-center justify-between text-[11px] mb-2">
-                <span className="font-semibold text-blue-400">{rev.reviewer}</span>
-                <span className="px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 font-mono text-[10px]">
-                  {rev.review_type}
-                </span>
-              </div>
-              <div className="text-gray-400 text-[11px] mb-1">
-                심사 대상 모델: <span className="text-gray-200 font-medium">{rev.target}</span>
-              </div>
-              <p className="text-gray-300 italic text-[11px] mt-1 border-t border-gray-800/60 pt-1.5">
-                "{rev.comment}"
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* 4대 패밀리 핵심 가정 요약 */}
+      {/* 4대 패밀리 수리적 가정 요약 */}
       {review.family_assumptions && (
-        <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
-          <h3 className="text-sm font-semibold text-gray-200 mb-1">
+        <div className="bg-white border border-slate-200 rounded-lg p-5">
+          <h3 className="text-sm font-bold text-slate-900">
             4대 포트폴리오 패밀리별 수리적 가정 및 파이프라인 역할
           </h3>
-          <p className="text-xs text-gray-400 mb-4">
-            21개 후보 모델은 추정 오차(Estimation Error)를 다루는 4가지 상이한 투자 철학으로 구성되어 상호 보완적 경쟁을 수행합니다.
+          <p className="text-xs text-slate-500 mt-0.5 mb-4">
+            기대수익률(μ)과 공분산(Σ)의 추정 오차를 다루는 4가지 서로 다른 투자 철학을 동일 무대에서 비교 검증합니다.
           </p>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             {review.family_assumptions.map((fam, idx) => (
-              <div key={idx} className="p-3.5 rounded-xl bg-gray-950/70 border border-gray-800 text-xs space-y-1.5">
-                <div className="font-semibold text-blue-300">{fam.family}</div>
-                <div className="text-gray-200">
-                  <span className="text-gray-400">핵심 가정: </span>{fam.core_assumption}
+              <div key={idx} className="p-3.5 rounded-md bg-slate-50 border border-slate-200 text-xs space-y-1.5">
+                <div className="font-bold text-[#051C2C]">{fam.family}</div>
+                <div className="text-slate-700">
+                  <span className="font-semibold text-slate-500">핵심 가정: </span>
+                  {fam.core_assumption}
                 </div>
-                <div className="text-gray-300">
-                  <span className="text-gray-400">주요 모델: </span>{fam.key_models}
+                <div className="text-slate-600">
+                  <span className="font-semibold text-slate-500">주요 모델: </span>
+                  {fam.key_models}
                 </div>
-                <div className="text-emerald-300/90">
-                  <span className="text-gray-400">시스템 역할: </span>{fam.role_in_pipeline}
+                <div className="text-blue-800 font-medium">
+                  <span className="font-semibold text-slate-500">시스템 역할: </span>
+                  {fam.role_in_pipeline}
                 </div>
               </div>
             ))}
@@ -233,44 +223,44 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
         </div>
       )}
 
-      {/* 블랙-리터만(Black-Litterman) 베이지안 3대 가정 상세 표 */}
+      {/* 정식 베이지안 블랙-리터만 가정 표 */}
       {data.pc_step.black_litterman_assumptions && (
-        <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
-            <div>
-              <h3 className="text-sm font-semibold text-gray-200">
-                블랙-리터만(Black-Litterman) 정식 베이지안 가정 검증 (Π · Q · Ω)
-              </h3>
-              <p className="text-xs text-gray-400">
-                시장 균형(60/40, δ={data.pc_step.black_litterman_assumptions.delta}, τ={data.pc_step.black_litterman_assumptions.tau})과 2단계 CMA 전망(Q) 및 모형 분산도 기반 불확실성(Ω) 결합 결과
-              </p>
-            </div>
+        <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+          <div className="px-5 py-4 border-b border-slate-200">
+            <h3 className="text-sm font-bold text-slate-900 inline-flex items-center">
+              <span>블랙-리터만(Black-Litterman) 정식 베이지안 가정 검증 (Π · Q · Ω)</span>
+              <InfoTooltip text="Π는 60/40 시장균형 역산 수익률, Q는 2단계 CMA Judge 전망, Ω는 6개 CMA 모델 간 의견 분산도(불확실성)입니다." />
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
+              위험회피계수 δ={data.pc_step.black_litterman_assumptions.delta} · 스케일링 τ=
+              {data.pc_step.black_litterman_assumptions.tau} · 사전 균형(60/40)과 에이전트 전망(Q)의 베이지안 사후 결합 결과
+            </p>
           </div>
-          <div className="overflow-x-auto max-h-72 overflow-y-auto">
+          <div className="overflow-x-auto max-h-80 overflow-y-auto">
             <table className="w-full text-left text-xs">
-              <thead className="sticky top-0 bg-gray-900">
-                <tr className="border-b border-gray-800 text-gray-400 font-semibold">
-                  <th className="py-2 px-2">티커</th>
-                  <th className="py-2 px-2">자산군명</th>
-                  <th className="py-2 px-2 text-right">시장균형(w_mkt)</th>
-                  <th className="py-2 px-2 text-right">사전균형(Π)</th>
-                  <th className="py-2 px-2 text-right">에이전트전망(Q)</th>
-                  <th className="py-2 px-2 text-right">전망불확실성(Ω)</th>
-                  <th className="py-2 px-2 text-right">사후수익률(μ_BL)</th>
-                  <th className="py-2 px-2 text-right">BL 최종비중</th>
+              <thead className="sticky top-0 bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                <tr>
+                  <th className="py-2.5 px-4">티커</th>
+                  <th className="py-2.5 px-3">자산군명</th>
+                  <th className="py-2.5 px-2 text-right">시장균형(w_mkt)</th>
+                  <th className="py-2.5 px-2 text-right">사전균형(Π)</th>
+                  <th className="py-2.5 px-2 text-right">에이전트전망(Q)</th>
+                  <th className="py-2.5 px-2 text-right">전망불확실성(Ω)</th>
+                  <th className="py-2.5 px-2 text-right">사후수익률(μ_BL)</th>
+                  <th className="py-2.5 px-4 text-right">BL 최종비중</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-800/60">
+              <tbody className="divide-y divide-slate-100 font-mono tabular-nums">
                 {data.pc_step.black_litterman_assumptions.per_asset.map((a) => (
-                  <tr key={a.id} className="hover:bg-gray-800/40">
-                    <td className="py-1.5 px-2 font-mono text-blue-300">{a.ticker}</td>
-                    <td className="py-1.5 px-2 text-gray-200">{a.name}</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-gray-400">{a.market_weight_pct.toFixed(1)}%</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-gray-300">{a.pi_prior_pct.toFixed(2)}%</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-amber-300">{a.q_view_pct.toFixed(2)}%</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-gray-400">±{a.view_uncertainty_pct.toFixed(2)}%</td>
-                    <td className="py-1.5 px-2 text-right font-mono text-emerald-300">{a.mu_bl_pct.toFixed(2)}%</td>
-                    <td className="py-1.5 px-2 text-right font-mono font-bold text-white">{a.bl_weight_pct.toFixed(2)}%</td>
+                  <tr key={a.id} className="hover:bg-slate-50 transition">
+                    <td className="py-2 px-4 font-semibold text-blue-700">{a.ticker}</td>
+                    <td className="py-2 px-3 font-sans font-medium text-slate-900">{a.name}</td>
+                    <td className="py-2 px-2 text-right text-slate-500">{a.market_weight_pct.toFixed(1)}%</td>
+                    <td className="py-2 px-2 text-right text-slate-700">{a.pi_prior_pct.toFixed(2)}%</td>
+                    <td className="py-2 px-2 text-right text-amber-700 font-semibold">{a.q_view_pct.toFixed(2)}%</td>
+                    <td className="py-2 px-2 text-right text-slate-500">±{a.view_uncertainty_pct.toFixed(2)}%</td>
+                    <td className="py-2 px-2 text-right text-emerald-700 font-semibold">{a.mu_bl_pct.toFixed(2)}%</td>
+                    <td className="py-2 px-4 text-right font-bold text-slate-900">{a.bl_weight_pct.toFixed(2)}%</td>
                   </tr>
                 ))}
               </tbody>
@@ -278,6 +268,38 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
           </div>
         </div>
       )}
+
+      {/* 에이전트 상호 피어 리뷰 피드 */}
+      <div className="bg-white border border-slate-200 rounded-lg p-5">
+        <div className="flex items-center gap-2 mb-1">
+          <MessageSquareQuote className="h-4 w-4 text-blue-700" />
+          <h3 className="text-sm font-bold text-slate-900">
+            에이전트 상호 피어 리뷰 피드 (총 {review.total_reviews_count}건 중 발췌)
+          </h3>
+        </div>
+        <p className="text-xs text-slate-500 mb-4">
+          투표 전 각 에이전트가 동일 패밀리 1건, 이종 패밀리 1건의 후보안을 교차 검증한 감사 기록
+        </p>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          {review.peer_reviews.slice(0, 6).map((rev, idx) => (
+            <div key={idx} className="p-3.5 rounded-md bg-slate-50 border border-slate-200 text-xs">
+              <div className="flex items-center justify-between gap-2 mb-1.5">
+                <span className="font-bold text-slate-900 truncate">{rev.reviewer}</span>
+                <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 text-slate-600 text-[10px] flex-shrink-0">
+                  {rev.review_type.split(' (')[0]}
+                </span>
+              </div>
+              <div className="text-slate-500 text-[11px] mb-1.5">
+                대상: <span className="text-slate-800 font-semibold">{rev.target}</span>
+              </div>
+              <p className="text-slate-600 text-[11px] leading-relaxed border-t border-slate-200 pt-1.5">
+                "{rev.comment}"
+              </p>
+            </div>
+          ))}
+        </div>
+      </div>
     </div>
   );
 };

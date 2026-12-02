@@ -1,11 +1,13 @@
-import React from 'react';
-import { Cpu, RefreshCw, Sliders, ShieldCheck } from 'lucide-react';
+import React, { useState } from 'react';
+import { RefreshCw, SlidersHorizontal, ShieldCheck, ShieldAlert, ChevronDown } from 'lucide-react';
+import type { Governance } from '../types';
 
 interface HeaderProps {
   onOpenIps: () => void;
   onRunPipeline: () => void;
   isRunning: boolean;
   autonomyLevel: string;
+  governance?: Governance;
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -13,49 +15,108 @@ export const Header: React.FC<HeaderProps> = ({
   onRunPipeline,
   isRunning,
   autonomyLevel,
+  governance,
 }) => {
+  const [govOpen, setGovOpen] = useState(false);
+  const approved = governance?.status !== 'escalated';
+
   return (
-    <header className="border-b border-gray-800 bg-[#0d131f]/90 backdrop-blur sticky top-0 z-40 px-6 py-4">
-      <div className="max-w-7xl mx-auto flex flex-col md:flex-row md:items-center justify-between gap-4">
-        <div className="flex items-center space-x-4">
-          <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 flex items-center justify-center shadow-lg shadow-blue-500/20">
-            <Cpu className="h-5 w-5 text-white" />
+    <header className="bg-white border-b border-slate-200 sticky top-0 z-40 no-print">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+        {/* 브랜드 타이틀 */}
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-7 w-7 rounded bg-[#051C2C] text-white flex items-center justify-center font-bold text-xs tracking-tighter flex-shrink-0">
+            SP
           </div>
-          <div>
-            <div className="flex items-center space-x-2">
-              <h1 className="text-xl font-bold tracking-tight text-white">Self-Driving Portfolio</h1>
-              <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-blue-950 text-blue-400 border border-blue-800">
-                자율 에이전트 자산배분
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <h1 className="text-sm sm:text-base font-bold tracking-tight text-slate-900 truncate">
+                The Self-Driving Portfolio
+              </h1>
+              <span className="hidden md:inline-block px-2 py-0.5 text-[11px] font-medium rounded bg-slate-100 text-slate-600 border border-slate-200">
+                AI Co-Pilot · {autonomyLevel.split(' ')[0]}
               </span>
             </div>
-            <p className="text-xs text-gray-400">
-              기관 투자자를 위한 자율 에이전트 SAA 아키텍처 • <span className="text-gray-300">Andrew Ang, Nazym Azimbayev, Andrey Kim (2026)</span>
+            <p className="hidden sm:block text-[11px] text-slate-500 truncate">
+              기관 전략적 자산배분(SAA) 의사결정 지원 시스템 · Ang, Azimbayev &amp; Kim (2026)
             </p>
           </div>
         </div>
 
-        <div className="flex items-center space-x-3">
-          <div className="hidden lg:flex items-center space-x-2 px-3 py-1.5 rounded-lg bg-gray-900 border border-gray-800 text-xs text-gray-300">
-            <ShieldCheck className="h-4 w-4 text-emerald-400" />
-            <span>거버넌스: <strong className="text-white">{autonomyLevel.split(' ')[0]}</strong></span>
-            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse"></span>
-          </div>
+        {/* 우측 거버넌스 상태 + 액션 버튼 */}
+        <div className="flex items-center gap-2 flex-shrink-0">
+          {governance && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setGovOpen((v) => !v)}
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md border text-xs font-medium transition ${
+                  approved
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-800 hover:bg-emerald-100/70'
+                    : 'bg-rose-50 border-rose-200 text-rose-800 hover:bg-rose-100/70'
+                }`}
+              >
+                {approved ? (
+                  <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+                ) : (
+                  <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
+                )}
+                <span className="tabular-nums">
+                  IPS 적격 {governance.eligible_count}/{governance.candidate_count}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+              </button>
+
+              {govOpen && (
+                <div className="absolute right-0 mt-2 w-80 sm:w-96 bg-white border border-slate-200 rounded-lg shadow-xl p-4 text-xs z-50">
+                  <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
+                    <span className="font-bold text-slate-900">
+                      {approved ? 'IPS 적격 심사 통과' : '위원회 개입 필요'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setGovOpen(false)}
+                      className="text-slate-400 hover:text-slate-600"
+                    >
+                      닫기
+                    </button>
+                  </div>
+                  <p className="text-slate-600 leading-relaxed mb-3">{governance.message}</p>
+                  {governance.excluded.length > 0 && (
+                    <div className="space-y-1.5 pt-2 border-t border-slate-100 max-h-48 overflow-y-auto">
+                      <div className="text-[11px] font-semibold text-slate-500">
+                        제외된 후보 ({governance.excluded.length}개)
+                      </div>
+                      {governance.excluded.map((e) => (
+                        <div key={e.key} className="text-[11px] text-slate-600">
+                          <span className="font-semibold text-slate-800">{e.name}</span>
+                          <span> — {e.violations.join(' · ')}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           <button
+            type="button"
             onClick={onOpenIps}
-            className="flex items-center space-x-1.5 px-3 py-2 text-xs font-medium text-gray-200 bg-gray-800/80 hover:bg-gray-700 rounded-lg border border-gray-700 transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 rounded-md border border-slate-300 transition"
           >
-            <Sliders className="h-4 w-4 text-blue-400" />
-            <span>투자원칙 (IPS) 설정</span>
+            <SlidersHorizontal className="h-3.5 w-3.5 text-slate-500" />
+            <span className="hidden sm:inline">IPS 설정</span>
           </button>
 
           <button
+            type="button"
             onClick={onRunPipeline}
             disabled={isRunning}
-            className="flex items-center space-x-2 px-4 py-2 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-500 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg shadow-lg shadow-blue-600/30 transition"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-white bg-[#051C2C] hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-md transition"
           >
-            <RefreshCw className={`h-4 w-4 ${isRunning ? 'animate-spin' : ''}`} />
-            <span>{isRunning ? '에이전트 심의 중 (50개)...' : '자율 SAA 파이프라인 가동'}</span>
+            <RefreshCw className={`h-3.5 w-3.5 ${isRunning ? 'animate-spin' : ''}`} />
+            <span>{isRunning ? '실행 중...' : '재실행'}</span>
           </button>
         </div>
       </div>
