@@ -62,6 +62,8 @@ export interface VotingRankItem {
   composite_score: number;
   sharpe: number;
   volatility: number;
+  raw_volatility?: number;
+  vol_scaled?: boolean;
   tracking_error: number;
   effective_n: number;
   is_compliant: boolean;
@@ -126,6 +128,24 @@ export interface PipelineResult {
   pc_step: {
     methods_count: number;
     methods_summary: Array<{ key: string; name: string; category: string }>;
+    black_litterman_assumptions?: {
+      delta: number;
+      tau: number;
+      prior_source: string;
+      view_source: string;
+      uncertainty_source: string;
+      per_asset: Array<{
+        id: string;
+        ticker: string;
+        name: string;
+        market_weight_pct: number;
+        pi_prior_pct: number;
+        q_view_pct: number;
+        view_uncertainty_pct: number;
+        mu_bl_pct: number;
+        bl_weight_pct: number;
+      }>;
+    };
   };
   review_step: {
     rankings: VotingRankItem[];
@@ -133,12 +153,90 @@ export interface PipelineResult {
     peer_reviews: PeerReviewItem[];
     total_reviews_count: number;
     diversity_families_count: number;
+    family_assumptions?: Array<{
+      family: string;
+      core_assumption: string;
+      key_models: string;
+      role_in_pipeline: string;
+    }>;
     narrative: string;
   };
   ensemble_step: {
     method_weights: Record<string, number>;
     final_portfolio: FinalPortfolio;
   };
+  governance?: Governance;
   board_memo: string;
   timestamp: string;
+}
+
+export interface Governance {
+  status: 'approved' | 'escalated';
+  message: string;
+  eligible_count: number;
+  candidate_count: number;
+  eligible: string[];
+  excluded: Array<{ key: string; name: string; violations: string[] }>;
+  final_check: { is_compliant: boolean; violations: string[] };
+}
+
+export interface BacktestRow {
+  key: string;
+  name: string;
+  category: string;
+  is_final: boolean;
+  is_benchmark: boolean;
+  gross_cagr_pct?: number;
+  annual_turnover_pct?: number;
+  cagr_pct: number;
+  volatility_pct: number;
+  sharpe_ratio: number;
+  max_drawdown_pct: number;
+  final_nav: number;
+}
+
+export interface BacktestDataStatus {
+  source: string;
+  method: string;
+  fetched_at: string | null;
+  file: string;
+  rows: number;
+  columns: number;
+  missing_values: number;
+}
+
+export interface BacktestAsset {
+  ticker: string;
+  name: string;
+  category: string;
+  final_weight_pct: number;
+  bench_weight_pct: number;
+  cagr_pct: number;
+  volatility_pct: number;
+  max_drawdown_pct: number;
+  best_month: { month: string; return_pct: number };
+  worst_month: { month: string; return_pct: number };
+  yahoo_url: string;
+}
+
+export interface BacktestAnnual {
+  years: string[];
+  months: number[];
+  final: number[];
+  benchmark: number[];
+  by_ticker: Record<string, number[]>;
+}
+
+export interface BacktestResult {
+  period: { start: string; end: string; months: number };
+  rebalance: string;
+  risk_free_pct: number;
+  data_source: string;
+  data: BacktestDataStatus;
+  tickers: string[];
+  dates: string[];
+  series: Record<string, number[]>;
+  rows: BacktestRow[];
+  assets: BacktestAsset[];
+  annual: BacktestAnnual;
 }

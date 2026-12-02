@@ -106,5 +106,8 @@ class CROAgent:
     def audit_all_candidates(self, pc_methods: Dict[str, Dict[str, Any]]) -> Dict[str, Dict[str, Any]]:
         reports = {}
         for key, m in pc_methods.items():
-            reports[key] = self.evaluate_portfolio(key, m["name"], m["category"], m["weights"])
+            rep = self.evaluate_portfolio(key, m["name"], m["category"], m["weights"])
+            rep["raw_volatility"] = m.get("raw_volatility", rep["volatility"])
+            rep["vol_scaled"] = m.get("vol_scaled", False)
+            reports[key] = rep
         return reports

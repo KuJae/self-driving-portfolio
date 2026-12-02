@@ -73,9 +73,9 @@ def run_pipeline(payload: RunPipelineRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.get("/api/backtest")
-def get_backtest():
-    """최근 파이프라인 결과의 비중을 실제 ETF 월간 수익률로 백테스트합니다."""
-    return run_backtest(get_latest_run())
+def get_backtest(cost_bps: float = 10.0, fx_hedge: float = 50.0):
+    """최근 파이프라인 결과의 비중을 실제 ETF 월간 수익률로 백테스트합니다 (거래비용·환헤지 반영)."""
+    return run_backtest(get_latest_run(), cost_bps=cost_bps, fx_hedge_pct=fx_hedge)
 
 @app.get("/api/backtest/data.csv")
 def download_backtest_data():

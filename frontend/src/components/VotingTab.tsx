@@ -9,6 +9,13 @@ interface VotingTabProps {
 export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
   const [selectedFilter, setSelectedFilter] = useState<string>('전체');
   const review = data.review_step;
+  // 하이라이트 카드의 순위·득표·앙상블 비중은 실행 결과에서 가져온다
+  const rankOf = (key: string) => review.rankings.find((r) => r.method_key === key);
+  const weightOf = (key: string) => (data.ensemble_step.method_weights[key] ?? 0) * 100;
+  const adv = rankOf('adversarial_diversifier');
+  const advW = weightOf('adversarial_diversifier');
+  const ent = rankOf('max_entropy');
+  const entW = weightOf('max_entropy');
 
   const filteredRankings = review.rankings.filter(item => {
     if (selectedFilter === '전체') return true;
@@ -26,11 +33,14 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
             <span>적대적 분산 에이전트 (이의 제기 메커니즘)</span>
           </div>
           <h4 className="text-sm font-semibold text-white mb-1">
-            동료 투표 최하위(-36표) 탈락 위기, 그러나 CIO 앙상블 2.7% 배정
+            동료 투표 최하위({adv?.vote ?? '-'}표){advW > 0 ? `, 그러나 CIO 앙상블 ${advW.toFixed(1)}% 배정` : ' · 이번 앙상블에서는 IPS 적격 심사로 제외'}
           </h4>
           <p className="text-xs text-gray-300 leading-relaxed">
             이 에이전트는 컨센서스 중심점과 가장 직교(orthogonal)하는 포트폴리오를 탐색하도록 설계되었습니다.
-            동료 18개 에이전트는 공유된 패러다임을 벗어났다는 이유로 최하위로 투표했으나, <strong>이 거부는 결함이 아니라 의도된 특성입니다.</strong> CIO 에이전트는 머신러닝의 부스팅(Boosting) 원리를 활용하여 컨센서스의 사각지대를 방어하기 위해 2.7%의 전략적 비중을 배정했습니다.
+            동료 에이전트들은 공유된 패러다임을 벗어났다는 이유로 최하위로 투표했으나, <strong>이 거부는 결함이 아니라 의도된 특성입니다.</strong>{' '}
+            {advW > 0
+              ? `CIO 에이전트는 머신러닝의 부스팅(Boosting) 원리를 활용하여 컨센서스의 사각지대를 방어하기 위해 ${advW.toFixed(1)}%의 전략적 비중을 배정했습니다.`
+              : '다만 이번 실행에서는 CRO의 IPS 적격 심사를 통과하지 못해 앙상블에 편입되지 않았습니다.'}
           </p>
         </div>
 
@@ -41,10 +51,13 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
             <span>자율 PC-리서처 에이전트의 신규 모델 발견</span>
           </div>
           <h4 className="text-sm font-semibold text-white mb-1">
-            최대 엔트로피(Maximum Entropy) 포트폴리오 (11위, 앙상블 비중 5.6%)
+            최대 엔트로피(Maximum Entropy) 포트폴리오 ({ent?.rank ?? '-'}위, {entW > 0 ? `앙상블 비중 ${entW.toFixed(1)}%` : 'IPS 적격 심사로 제외'})
           </h4>
           <p className="text-xs text-gray-300 leading-relaxed">
-            리서처 에이전트는 기존 파이프라인에 없는 금융 문헌을 자율 탐색하여 최소 샤프지수 제약 하에서 섀넌 엔트로피를 극대화하는 신규 최적화 수식을 도입했습니다. 동료 심의를 통과하여 최종 CIO 앙상블에 5.6% 비중으로 정식 채택되었습니다.
+            리서처 에이전트는 기존 파이프라인에 없는 금융 문헌을 자율 탐색하여 최소 샤프지수 제약 하에서 섀넌 엔트로피를 극대화하는 신규 최적화 수식을 도입했습니다.{' '}
+            {entW > 0
+              ? `동료 심의를 통과하여 최종 CIO 앙상블에 ${entW.toFixed(1)}% 비중으로 정식 채택되었습니다.`
+              : '이번 실행에서는 CRO의 IPS 적격 심사를 통과하지 못해 앙상블에 편입되지 않았습니다.'}
           </p>
         </div>
       </div>
@@ -135,7 +148,12 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
                       {item.sharpe.toFixed(2)}
                     </td>
                     <td className="py-2 px-2 text-right font-mono text-gray-300">
-                      {item.volatility.toFixed(1)}%
+                      <span>{item.volatility.toFixed(1)}%</span>
+                      {item.vol_scaled && item.raw_volatility !== undefined && (
+                        <span className="block text-[10px] text-cyan-400" title="타깃 변동성 매칭 적용">
+                          (원시 {item.raw_volatility.toFixed(1)}%→매칭)
+                        </span>
+                      )}
                     </td>
                     <td className="py-2 px-2 text-right font-mono text-purple-300">
                       {item.effective_n}
@@ -186,6 +204,80 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
           ))}
         </div>
       </div>
+
+      {/* 4대 패밀리 핵심 가정 요약 */}
+      {review.family_assumptions && (
+        <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
+          <h3 className="text-sm font-semibold text-gray-200 mb-1">
+            4대 포트폴리오 패밀리별 수리적 가정 및 파이프라인 역할
+          </h3>
+          <p className="text-xs text-gray-400 mb-4">
+            21개 후보 모델은 추정 오차(Estimation Error)를 다루는 4가지 상이한 투자 철학으로 구성되어 상호 보완적 경쟁을 수행합니다.
+          </p>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {review.family_assumptions.map((fam, idx) => (
+              <div key={idx} className="p-3.5 rounded-xl bg-gray-950/70 border border-gray-800 text-xs space-y-1.5">
+                <div className="font-semibold text-blue-300">{fam.family}</div>
+                <div className="text-gray-200">
+                  <span className="text-gray-400">핵심 가정: </span>{fam.core_assumption}
+                </div>
+                <div className="text-gray-300">
+                  <span className="text-gray-400">주요 모델: </span>{fam.key_models}
+                </div>
+                <div className="text-emerald-300/90">
+                  <span className="text-gray-400">시스템 역할: </span>{fam.role_in_pipeline}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* 블랙-리터만(Black-Litterman) 베이지안 3대 가정 상세 표 */}
+      {data.pc_step.black_litterman_assumptions && (
+        <div className="bg-gray-900/80 border border-gray-800 rounded-2xl p-5">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-3">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-200">
+                블랙-리터만(Black-Litterman) 정식 베이지안 가정 검증 (Π · Q · Ω)
+              </h3>
+              <p className="text-xs text-gray-400">
+                시장 균형(60/40, δ={data.pc_step.black_litterman_assumptions.delta}, τ={data.pc_step.black_litterman_assumptions.tau})과 2단계 CMA 전망(Q) 및 모형 분산도 기반 불확실성(Ω) 결합 결과
+              </p>
+            </div>
+          </div>
+          <div className="overflow-x-auto max-h-72 overflow-y-auto">
+            <table className="w-full text-left text-xs">
+              <thead className="sticky top-0 bg-gray-900">
+                <tr className="border-b border-gray-800 text-gray-400 font-semibold">
+                  <th className="py-2 px-2">티커</th>
+                  <th className="py-2 px-2">자산군명</th>
+                  <th className="py-2 px-2 text-right">시장균형(w_mkt)</th>
+                  <th className="py-2 px-2 text-right">사전균형(Π)</th>
+                  <th className="py-2 px-2 text-right">에이전트전망(Q)</th>
+                  <th className="py-2 px-2 text-right">전망불확실성(Ω)</th>
+                  <th className="py-2 px-2 text-right">사후수익률(μ_BL)</th>
+                  <th className="py-2 px-2 text-right">BL 최종비중</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-800/60">
+                {data.pc_step.black_litterman_assumptions.per_asset.map((a) => (
+                  <tr key={a.id} className="hover:bg-gray-800/40">
+                    <td className="py-1.5 px-2 font-mono text-blue-300">{a.ticker}</td>
+                    <td className="py-1.5 px-2 text-gray-200">{a.name}</td>
+                    <td className="py-1.5 px-2 text-right font-mono text-gray-400">{a.market_weight_pct.toFixed(1)}%</td>
+                    <td className="py-1.5 px-2 text-right font-mono text-gray-300">{a.pi_prior_pct.toFixed(2)}%</td>
+                    <td className="py-1.5 px-2 text-right font-mono text-amber-300">{a.q_view_pct.toFixed(2)}%</td>
+                    <td className="py-1.5 px-2 text-right font-mono text-gray-400">±{a.view_uncertainty_pct.toFixed(2)}%</td>
+                    <td className="py-1.5 px-2 text-right font-mono text-emerald-300">{a.mu_bl_pct.toFixed(2)}%</td>
+                    <td className="py-1.5 px-2 text-right font-mono font-bold text-white">{a.bl_weight_pct.toFixed(2)}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

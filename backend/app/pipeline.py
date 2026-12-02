@@ -36,8 +36,11 @@ class SelfDrivingPortfolioPipeline:
         cov_matrix = cov_result["covariance_matrix"]
 
         # Step 4: Portfolio Construction (PC) Agents (21 Methods)
-        pc_engine = PortfolioConstructionEngine(asset_ids, expected_returns, cov_matrix)
-        pc_methods = pc_engine.execute_all_pc_agents()
+        pc_engine = PortfolioConstructionEngine(asset_ids, expected_returns, cov_matrix, cma_results=cma_results)
+        pc_methods = pc_engine.execute_all_pc_agents(
+            min_vol=self.ips.volatility_min / 100.0,
+            max_vol=self.ips.volatility_max / 100.0,
+        )
 
         # Step 5: CRO Agent Risk Audit & Multi-Agent Strategy Review
         cro_agent = CROAgent(self.ips, asset_ids, expected_returns, cov_matrix)
@@ -76,7 +79,8 @@ class SelfDrivingPortfolioPipeline:
                 "methods_summary": [
                     {"key": k, "name": v["name"], "category": v["category"]}
                     for k, v in pc_methods.items()
-                ]
+                ],
+                "black_litterman_assumptions": pc_engine.bl_assumptions,
             },
             "cro_reports": cro_reports,
             "review_step": review_result,

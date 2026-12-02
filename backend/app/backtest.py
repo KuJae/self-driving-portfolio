@@ -39,18 +39,46 @@ def _to_vector(weights: Dict[str, float], tickers: List[str]) -> np.ndarray:
     return w / s if s > 0 else w
 
 
-def _simulate(target: np.ndarray, returns: np.ndarray) -> np.ndarray:
-    """분기마다 목표 비중으로 되돌리고, 그 사이에는 시장 움직임대로 비중이 변하는 NAV 경로 (시작 100)."""
-    nav = [100.0]
-    w = target.copy()
+def _simulate(
+    target: np.ndarray,
+    returns: np.ndarray,
+    cost_bps: float = 10.0,
+    fx_hedge_ratio: float = 0.5,
+) -> tuple[np.ndarray, np.ndarray, float]:
+    """
+    분기마다 목표 비중으로 되돌리고(회전율 및 거래비용 차감),
+    국내 기관 원/달러 환헤지 비용(스왑 포인트 연 0.40% * 헤지비율)을 반영한 NAV 경로 (시작 100).
+    Returns: (net_nav, gross_nav, annual_turnover_pct)
+    """
+    net_nav = [100.0]
+    gross_nav = [100.0]
+    w_net = target.copy()
+    w_gross = target.copy()
+    rebalance_turnovers = []
+    monthly_hedge_drag = (fx_hedge_ratio * 0.0040) / 12.0  # 연 40bps 스왑 비용 * 헤지 비율
+
     for t, r in enumerate(returns):
-        if t % REBALANCE_EVERY_MONTHS == 0:
-            w = target.copy()
-        grown = w * (1.0 + r)
-        gross = grown.sum()
-        nav.append(nav[-1] * gross)
-        w = grown / gross
-    return np.array(nav)
+        if t > 0 and t % REBALANCE_EVERY_MONTHS == 0:
+            turnover = 0.5 * float(np.sum(np.abs(target - w_net)))
+            rebalance_turnovers.append(turnover)
+            tx_cost = turnover * (cost_bps / 10000.0)
+            net_nav[-1] *= (1.0 - tx_cost)
+            w_net = target.copy()
+            w_gross = target.copy()
+
+        grown_net = w_net * (1.0 + r - monthly_hedge_drag)
+        gross_net_sum = max(float(grown_net.sum()), 1e-8)
+        net_nav.append(net_nav[-1] * gross_net_sum)
+        w_net = grown_net / gross_net_sum
+
+        grown_g = w_gross * (1.0 + r)
+        g_sum = max(float(grown_g.sum()), 1e-8)
+        gross_nav.append(gross_nav[-1] * g_sum)
+        w_gross = grown_g / g_sum
+
+    avg_q_turnover = float(np.mean(rebalance_turnovers)) if rebalance_turnovers else 0.0
+    annual_turnover_pct = round(avg_q_turnover * (12.0 / REBALANCE_EVERY_MONTHS) * 100.0, 2)
+    return np.array(net_nav), np.array(gross_nav), annual_turnover_pct
 
 
 def _metrics(nav: np.ndarray, rf: float) -> Dict[str, float]:
@@ -68,12 +96,17 @@ def _metrics(nav: np.ndarray, rf: float) -> Dict[str, float]:
     }
 
 
-def run_backtest(result: Dict[str, Any]) -> Dict[str, Any]:
+def run_backtest(
+    result: Dict[str, Any],
+    cost_bps: float = 10.0,
+    fx_hedge_pct: float = 50.0,
+) -> Dict[str, Any]:
     panel = load_returns()
     tickers = list(panel.columns)
     returns = panel.values
     months = list(panel.index)
     rf = float((1.0 + panel["BIL"]).prod() ** (12.0 / len(panel)) - 1.0)  # 같은 기간 초단기채 실현 연율
+    fx_hedge_ratio = max(0.0, min(1.0, fx_hedge_pct / 100.0))
 
     bench = {a["id"]: a.get("bench_weight", 0.0) for a in ASSET_CLASSES}
     portfolios = [
@@ -84,18 +117,31 @@ def run_backtest(result: Dict[str, Any]) -> Dict[str, Any]:
     series, rows, vectors = {}, [], {}
     for key, name, category, weights in portfolios:
         vectors[key] = _to_vector(weights, tickers)
-        nav = _simulate(vectors[key], returns)
-        series[key] = [round(float(x), 2) for x in nav]
-        rows.append({"key": key, "name": name, "category": category,
-                     "is_final": key == "final", "is_benchmark": key == "benchmark",
-                     **_metrics(nav, rf)})
+        nav_net, nav_gross, ann_turnover = _simulate(
+            vectors[key], returns, cost_bps=cost_bps, fx_hedge_ratio=fx_hedge_ratio
+        )
+        series[key] = [round(float(x), 2) for x in nav_net]
+        net_m = _metrics(nav_net, rf)
+        gross_m = _metrics(nav_gross, rf)
+        rows.append({
+            "key": key,
+            "name": name,
+            "category": category,
+            "is_final": key == "final",
+            "is_benchmark": key == "benchmark",
+            "gross_cagr_pct": gross_m["cagr_pct"],
+            "annual_turnover_pct": ann_turnover,
+            **net_m,
+        })
     rows.sort(key=lambda r: r["sharpe_ratio"], reverse=True)
 
     start_label = str(pd.Period(months[0], freq="M") - 1)  # NAV 100 = 첫 달 직전 월말
     dates = [start_label] + months
     return {
         "period": {"start": months[0], "end": months[-1], "months": len(months)},
-        "rebalance": f"{REBALANCE_EVERY_MONTHS}개월마다 목표 비중으로 복원 (분기별)",
+        "rebalance": f"{REBALANCE_EVERY_MONTHS}개월마다 목표 비중으로 복원 (분기별, 거래비용 {cost_bps:g}bps · 환헤지 {fx_hedge_pct:g}%)",
+        "cost_bps": cost_bps,
+        "fx_hedge_pct": fx_hedge_pct,
         "risk_free_pct": round(rf * 100, 2),
         "data_source": "Yahoo Finance 배당 포함 수정주가 월봉 (yfinance)",
         "data": _data_status(panel),

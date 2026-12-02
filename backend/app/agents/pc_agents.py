@@ -3,19 +3,27 @@ Portfolio Construction (PC) Agents (한글화).
 21개 최적화 및 휴리스틱 알고리즘 구현 (논문 Section 3.4 및 Exhibit 5).
 """
 
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 import numpy as np
 from scipy.optimize import minimize
 from app.config import ASSET_CLASSES
 
 class PortfolioConstructionEngine:
-    def __init__(self, asset_ids: List[str], expected_returns: np.ndarray, cov_matrix: np.ndarray):
+    def __init__(
+        self,
+        asset_ids: List[str],
+        expected_returns: np.ndarray,
+        cov_matrix: np.ndarray,
+        cma_results: Optional[Dict[str, Any]] = None,
+    ):
         self.asset_ids = asset_ids
         self.n = len(asset_ids)
         self.mu = expected_returns
         self.cov = cov_matrix
         self.vols = np.sqrt(np.diag(cov_matrix))
         self.rf = 0.037
+        self.cma_results = cma_results
+        self.bl_assumptions: Dict[str, Any] = {}
 
     def _normalize(self, w: np.ndarray) -> np.ndarray:
         w = np.maximum(w, 0.0)
@@ -59,9 +67,86 @@ class PortfolioConstructionEngine:
         return self._normalize(res.x)
 
     def calc_black_litterman(self) -> np.ndarray:
-        w_prior = self.calc_market_cap_weight()
-        w_opt = self.calc_max_sharpe()
-        return self._normalize(0.40 * w_prior + 0.60 * w_opt)
+        """
+        정식 베이지안 블랙-리터만(Black-Litterman) 모형:
+        1) 사전 시장 균형 수익률: Pi = delta * Sigma * w_mkt (60/40 벤치마크 기준)
+        2) 투자자 전망(View): P = I_n, Q = 2단계 CMA Judge 기대수익률
+        3) 전망 불확실성(Omega): 2단계 6대 CMA 모형 간 예측 분산도 + tau * diag(Sigma)
+        4) 사후 기대수익률(mu_BL) 및 사후 공분산(Sigma_BL) 결합 후 효용 극대화
+        """
+        delta = 2.5
+        tau = 0.05
+        w_mkt = self.calc_market_cap_weight()
+        # Pi는 무위험수익률(rf)을 포함한 총기대수익률 기준으로 산출 (Q와 동일 기준)
+        pi = self.rf + delta * np.dot(self.cov, w_mkt)
+
+        P = np.eye(self.n)
+        Q = self.mu.copy()
+
+        # 2단계 CMA 모형 간 분산(의견 불일치 정도)으로 전망 불확실성 Omega 산출
+        view_stds = np.zeros(self.n)
+        tau_cov = tau * self.cov
+        if self.cma_results:
+            cand_keys = [
+                "historical_erp", "regime_adjusted", "bl_equilibrium",
+                "inverse_gordon", "implied_erp", "survey_analyst",
+            ]
+            for i, aid in enumerate(self.asset_ids):
+                cands = self.cma_results.get(aid, {}).get("candidates", {})
+                vals = [cands[k] / 100.0 for k in cand_keys if k in cands]
+                if len(vals) >= 2:
+                    view_stds[i] = max(float(np.std(vals, ddof=1)), 0.004)
+                else:
+                    view_stds[i] = np.sqrt(tau_cov[i, i])
+            omega_diag = view_stds ** 2 + 0.5 * np.diag(tau_cov)
+        else:
+            omega_diag = np.diag(tau_cov)
+            view_stds = np.sqrt(omega_diag)
+
+        omega_diag = np.maximum(omega_diag, 1e-6)
+        tau_cov_inv = np.linalg.inv(tau_cov + 1e-8 * np.eye(self.n))
+        omega_inv = np.diag(1.0 / omega_diag)
+
+        posterior_prec = tau_cov_inv + np.dot(P.T, np.dot(omega_inv, P))
+        posterior_cov_m = np.linalg.inv(posterior_prec)
+        rhs = np.dot(tau_cov_inv, pi) + np.dot(P.T, np.dot(omega_inv, Q))
+        mu_bl = np.dot(posterior_cov_m, rhs)
+        cov_bl = self.cov + posterior_cov_m
+
+        def neg_utility(w):
+            ret = np.dot(w, mu_bl)
+            var = np.dot(w, np.dot(cov_bl, w))
+            return -(ret - 0.5 * delta * var)
+
+        bnds = tuple((0.0, 0.35) for _ in range(self.n))
+        cons = ({'type': 'eq', 'fun': lambda w: np.sum(w) - 1.0})
+        res = minimize(neg_utility, w_mkt, bounds=bnds, constraints=cons, method='SLSQP')
+        w_bl = self._normalize(res.x)
+
+        per_asset = []
+        for i, aid in enumerate(self.asset_ids):
+            item = next((a for a in ASSET_CLASSES if a["id"] == aid), {})
+            per_asset.append({
+                "id": aid,
+                "ticker": item.get("ticker", aid),
+                "name": item.get("name", aid),
+                "market_weight_pct": round(float(w_mkt[i]) * 100, 2),
+                "pi_prior_pct": round(float(pi[i]) * 100, 2),
+                "q_view_pct": round(float(Q[i]) * 100, 2),
+                "view_uncertainty_pct": round(float(np.sqrt(omega_diag[i])) * 100, 2),
+                "mu_bl_pct": round(float(mu_bl[i]) * 100, 2),
+                "bl_weight_pct": round(float(w_bl[i]) * 100, 2),
+            })
+
+        self.bl_assumptions = {
+            "delta": delta,
+            "tau": tau,
+            "prior_source": "60/40 벤치마크 비중 역최적화 균형수익률 (Π = δ·Σ·w_mkt)",
+            "view_source": "2단계 CMA Judge 18개 자산군 기대수익률 전망 (Q)",
+            "uncertainty_source": "2단계 6대 CMA 모형 간 예측 분산도 기반 대각행렬 (Ω)",
+            "per_asset": per_asset,
+        }
+        return w_bl
 
     def calc_robust_mean_variance(self) -> np.ndarray:
         conservative_mu = self.mu - 0.25 * self.vols
@@ -223,7 +308,57 @@ class PortfolioConstructionEngine:
         res = minimize(neg_tracking_variance, np.ones(self.n)/self.n, bounds=bnds, constraints=cons, method='SLSQP')
         return self._normalize(res.x)
 
-    def execute_all_pc_agents(self) -> Dict[str, Dict[str, Any]]:
+    def apply_target_volatility_matching(
+        self,
+        w_orig: np.ndarray,
+        min_vol: float,
+        max_vol: float,
+    ) -> Dict[str, Any]:
+        """
+        타깃 변동성 매칭(Target Volatility Matching):
+        비차입(Long-only) 상태에서 IPS 최소 변동성 하한(min_vol)에 미달하는 우수 저변동성 모델에 대해,
+        원래 포트폴리오 구조와의 추적 분산((w - w_orig)^T Sigma (w - w_orig))을 최소화하면서
+        변동성을 목표 하한(min_vol + 0.3%p) 이상으로 스케일링합니다.
+        """
+        orig_vol = float(np.sqrt(np.dot(w_orig, np.dot(self.cov, w_orig))))
+        if orig_vol >= min_vol and orig_vol <= max_vol:
+            return {
+                "weights": w_orig,
+                "vol_scaled": False,
+                "raw_volatility": round(orig_vol * 100, 2),
+                "scaled_volatility": round(orig_vol * 100, 2),
+            }
+
+        target_vol = min(max_vol - 0.003, min_vol + 0.004) if orig_vol < min_vol else (max_vol - 0.004)
+
+        def obj_tracking_var(w):
+            diff = w - w_orig
+            return float(np.dot(diff, np.dot(self.cov, diff))) + 0.05 * float(np.sum(diff ** 2))
+
+        if orig_vol < min_vol:
+            vol_con = {'type': 'ineq', 'fun': lambda w: float(np.sqrt(np.dot(w, np.dot(self.cov, w)))) - target_vol}
+        else:
+            vol_con = {'type': 'ineq', 'fun': lambda w: target_vol - float(np.sqrt(np.dot(w, np.dot(self.cov, w))))}
+
+        cons = (
+            {'type': 'eq', 'fun': lambda w: np.sum(w) - 1.0},
+            vol_con,
+        )
+        bnds = tuple((0.0, 0.40) for _ in range(self.n))
+        # 초기값은 변동성이 높은 쪽(원래 비중과 시총가중/최대샤프 혼합)에서 시작해 수렴 안정성 확보
+        x0 = self._normalize(0.5 * w_orig + 0.5 * self.calc_market_cap_weight())
+        res = minimize(obj_tracking_var, x0, bounds=bnds, constraints=cons, method='SLSQP')
+        w_scaled = self._normalize(res.x) if res.success else w_orig
+        new_vol = float(np.sqrt(np.dot(w_scaled, np.dot(self.cov, w_scaled))))
+
+        return {
+            "weights": w_scaled,
+            "vol_scaled": True,
+            "raw_volatility": round(orig_vol * 100, 2),
+            "scaled_volatility": round(new_vol * 100, 2),
+        }
+
+    def execute_all_pc_agents(self, min_vol: Optional[float] = None, max_vol: Optional[float] = None) -> Dict[str, Dict[str, Any]]:
         methods = {}
         
         # A: 휴리스틱 (Heuristic)
@@ -265,5 +400,18 @@ class PortfolioConstructionEngine:
             "category": "D: 비전통적",
             "weights": self.calc_adversarial_diversifier(centroid)
         }
+
+        # 타깃 변동성 매칭(Target Volatility Matching): IPS 밴드 미달/초과 모델 스케일링 (적대적 분산기 제외)
+        if min_vol is not None and max_vol is not None:
+            for k, m in methods.items():
+                if k == "adversarial_diversifier":
+                    raw_v = float(np.sqrt(np.dot(m["weights"], np.dot(self.cov, m["weights"]))))
+                    m["raw_volatility"] = round(raw_v * 100, 2)
+                    m["vol_scaled"] = False
+                else:
+                    scaled_info = self.apply_target_volatility_matching(m["weights"], min_vol, max_vol)
+                    m["weights"] = scaled_info["weights"]
+                    m["raw_volatility"] = scaled_info["raw_volatility"]
+                    m["vol_scaled"] = scaled_info["vol_scaled"]
 
         return methods
