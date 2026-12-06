@@ -6,7 +6,7 @@ Portfolio Construction (PC) Agents (한글화).
 from typing import Dict, List, Any, Optional
 import numpy as np
 from scipy.optimize import minimize
-from app.config import ASSET_CLASSES
+from app.config import ASSET_CLASSES, NPS_CORE_MODEL_KEYS, get_asset_classes
 
 class PortfolioConstructionEngine:
     def __init__(
@@ -15,14 +15,17 @@ class PortfolioConstructionEngine:
         expected_returns: np.ndarray,
         cov_matrix: np.ndarray,
         cma_results: Optional[Dict[str, Any]] = None,
+        mode: str = "nps",
     ):
         self.asset_ids = asset_ids
         self.n = len(asset_ids)
         self.mu = expected_returns
         self.cov = cov_matrix
         self.vols = np.sqrt(np.diag(cov_matrix))
-        self.rf = 0.037
+        self.rf = 0.032 if mode == "nps" else 0.037
         self.cma_results = cma_results
+        self.mode = mode
+        self.asset_classes = get_asset_classes(mode)
         self.bl_assumptions: Dict[str, Any] = {}
 
     def _normalize(self, w: np.ndarray) -> np.ndarray:
@@ -37,8 +40,8 @@ class PortfolioConstructionEngine:
     def calc_market_cap_weight(self) -> np.ndarray:
         weights = []
         for aid in self.asset_ids:
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), None)
-            weights.append(item.get("bench_weight", 0.05) if item else 0.05)
+            item = next((a for a in self.asset_classes if a["id"] == aid), None)
+            weights.append(item.get("bench_weight", 0.0) if item else 0.0)
         return self._normalize(np.array(weights))
 
     def calc_inverse_volatility(self) -> np.ndarray:
@@ -125,11 +128,12 @@ class PortfolioConstructionEngine:
 
         per_asset = []
         for i, aid in enumerate(self.asset_ids):
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), {})
+            item = next((a for a in self.asset_classes if a["id"] == aid), {})
             per_asset.append({
                 "id": aid,
                 "ticker": item.get("ticker", aid),
                 "name": item.get("name", aid),
+                "currency": item.get("currency", "USD"),
                 "market_weight_pct": round(float(w_mkt[i]) * 100, 2),
                 "pi_prior_pct": round(float(pi[i]) * 100, 2),
                 "q_view_pct": round(float(Q[i]) * 100, 2),
@@ -138,11 +142,16 @@ class PortfolioConstructionEngine:
                 "bl_weight_pct": round(float(w_bl[i]) * 100, 2),
             })
 
+        prior_label = (
+            "국민연금 기준포트폴리오(65/35) 역최적화 균형수익률 (Π = rf + δ·Σ·w_mkt)"
+            if self.mode == "nps"
+            else "60/40 벤치마크 비중 역최적화 균형수익률 (Π = rf + δ·Σ·w_mkt)"
+        )
         self.bl_assumptions = {
             "delta": delta,
             "tau": tau,
-            "prior_source": "60/40 벤치마크 비중 역최적화 균형수익률 (Π = δ·Σ·w_mkt)",
-            "view_source": "2단계 CMA Judge 18개 자산군 기대수익률 전망 (Q)",
+            "prior_source": prior_label,
+            "view_source": "2단계 CMA Judge 기대수익률 전망 (Q)",
             "uncertainty_source": "2단계 6대 CMA 모형 간 예측 분산도 기반 대각행렬 (Ω)",
             "per_asset": per_asset,
         }
@@ -360,46 +369,51 @@ class PortfolioConstructionEngine:
 
     def execute_all_pc_agents(self, min_vol: Optional[float] = None, max_vol: Optional[float] = None) -> Dict[str, Dict[str, Any]]:
         methods = {}
-        
-        # A: 휴리스틱 (Heuristic)
-        methods["equal_weight"] = {"name": "동일 가중 (1/N)", "category": "A: 휴리스틱", "weights": self.calc_equal_weight()}
-        methods["market_cap"] = {"name": "시가총액 가중", "category": "A: 휴리스틱", "weights": self.calc_market_cap_weight()}
-        methods["inverse_vol"] = {"name": "역변동성 가중", "category": "A: 휴리스틱", "weights": self.calc_inverse_volatility()}
-        methods["inverse_var"] = {"name": "역분산 가중", "category": "A: 휴리스틱", "weights": self.calc_inverse_variance()}
-        methods["vol_target"] = {"name": "변동성 타겟팅", "category": "A: 휴리스틱", "weights": self.calc_volatility_targeting()}
+        bench_name = "기준포트폴리오 (65/35)" if self.mode == "nps" else "시가총액 가중"
 
-        # B: 수익률 최적화 (Return-Optimized)
-        methods["max_sharpe"] = {"name": "최대 샤프 비율 (MVO)", "category": "B: 수익률최적화", "weights": self.calc_max_sharpe()}
-        methods["black_litterman"] = {"name": "블랙-리터만 모형", "category": "B: 수익률최적화", "weights": self.calc_black_litterman()}
-        methods["robust_mv"] = {"name": "로버스트 평균-분산", "category": "B: 수익률최적화", "weights": self.calc_robust_mean_variance()}
-        methods["resampled_frontier"] = {"name": "리샘플링 효율적 투자선", "category": "B: 수익률최적화", "weights": self.calc_resampled_efficient_frontier()}
-        methods["sortino_risk"] = {"name": "하방위험 최소화 (소르티노)", "category": "B: 수익률최적화", "weights": self.calc_mean_downside_risk()}
+        if self.mode == "nps":
+            # 국민연금 실무 모드: 4대 패밀리 핵심 6개 모델 정예 구성
+            methods["market_cap"] = {"name": bench_name, "category": "A: 휴리스틱", "weights": self.calc_market_cap_weight()}
+            methods["equal_weight"] = {"name": "동일 가중 (1/N)", "category": "A: 휴리스틱", "weights": self.calc_equal_weight()}
+            methods["max_sharpe"] = {"name": "최대 샤프 비율 (MVO)", "category": "B: 수익률최적화", "weights": self.calc_max_sharpe()}
+            methods["black_litterman"] = {"name": "블랙-리터만 모형 (Π·Q·Ω)", "category": "B: 수익률최적화", "weights": self.calc_black_litterman()}
+            methods["risk_parity"] = {"name": "위험균형 (Risk Parity)", "category": "C: 위험구조화", "weights": self.calc_risk_parity()}
+            methods["cvar_opt"] = {"name": "CVaR(조건부 손실) 최적화", "category": "D: 비전통적", "weights": self.calc_cvar_optimization()}
+        else:
+            # 논문 재현 모드: Exhibit 5 전체 21개 모델
+            methods["equal_weight"] = {"name": "동일 가중 (1/N)", "category": "A: 휴리스틱", "weights": self.calc_equal_weight()}
+            methods["market_cap"] = {"name": bench_name, "category": "A: 휴리스틱", "weights": self.calc_market_cap_weight()}
+            methods["inverse_vol"] = {"name": "역변동성 가중", "category": "A: 휴리스틱", "weights": self.calc_inverse_volatility()}
+            methods["inverse_var"] = {"name": "역분산 가중", "category": "A: 휴리스틱", "weights": self.calc_inverse_variance()}
+            methods["vol_target"] = {"name": "변동성 타겟팅", "category": "A: 휴리스틱", "weights": self.calc_volatility_targeting()}
 
-        # C: 위험 구조화 (Risk-Structured)
-        methods["gmv"] = {"name": "글로벌 최소분산 (GMV)", "category": "C: 위험구조화", "weights": self.calc_global_min_variance()}
-        methods["risk_parity"] = {"name": "위험균형 (Risk Parity)", "category": "C: 위험구조화", "weights": self.calc_risk_parity()}
-        methods["hrp"] = {"name": "계층적 위험균형 (HRP)", "category": "C: 위험구조화", "weights": self.calc_hierarchical_risk_parity()}
-        methods["max_diversification"] = {"name": "최대 분산 포트폴리오", "category": "C: 위험구조화", "weights": self.calc_maximum_diversification()}
-        methods["min_correlation"] = {"name": "최소 상관관계 포트폴리오", "category": "C: 위험구조화", "weights": self.calc_minimum_correlation()}
+            methods["max_sharpe"] = {"name": "최대 샤프 비율 (MVO)", "category": "B: 수익률최적화", "weights": self.calc_max_sharpe()}
+            methods["black_litterman"] = {"name": "블랙-리터만 모형", "category": "B: 수익률최적화", "weights": self.calc_black_litterman()}
+            methods["robust_mv"] = {"name": "로버스트 평균-분산", "category": "B: 수익률최적화", "weights": self.calc_robust_mean_variance()}
+            methods["resampled_frontier"] = {"name": "리샘플링 효율적 투자선", "category": "B: 수익률최적화", "weights": self.calc_resampled_efficient_frontier()}
+            methods["sortino_risk"] = {"name": "하방위험 최소화 (소르티노)", "category": "B: 수익률최적화", "weights": self.calc_mean_downside_risk()}
 
-        # D: 비전통적 기법 (Non-Traditional)
-        methods["cvar_opt"] = {"name": "CVaR(조건부 손실) 최적화", "category": "D: 비전통적", "weights": self.calc_cvar_optimization()}
-        methods["max_drawdown_con"] = {"name": "최대낙폭(MDD) 제약 포트폴리오", "category": "D: 비전통적", "weights": self.calc_max_drawdown_constrained()}
-        methods["tail_risk_parity"] = {"name": "꼬리위험 균형 (Tail Risk)", "category": "D: 비전통적", "weights": self.calc_tail_risk_parity()}
-        methods["tpa"] = {"name": "통합 포트폴리오 배분 (TPA)", "category": "D: 비전통적", "weights": self.calc_total_portfolio_allocation()}
+            methods["gmv"] = {"name": "글로벌 최소분산 (GMV)", "category": "C: 위험구조화", "weights": self.calc_global_min_variance()}
+            methods["risk_parity"] = {"name": "위험균형 (Risk Parity)", "category": "C: 위험구조화", "weights": self.calc_risk_parity()}
+            methods["hrp"] = {"name": "계층적 위험균형 (HRP)", "category": "C: 위험구조화", "weights": self.calc_hierarchical_risk_parity()}
+            methods["max_diversification"] = {"name": "최대 분산 포트폴리오", "category": "C: 위험구조화", "weights": self.calc_maximum_diversification()}
+            methods["min_correlation"] = {"name": "최소 상관관계 포트폴리오", "category": "C: 위험구조화", "weights": self.calc_minimum_correlation()}
 
-        # E: PC-Researcher
-        methods["max_entropy"] = {"name": "최대 엔트로피 (자율 발견)", "category": "E: PC-Researcher", "weights": self.calc_maximum_entropy()}
+            methods["cvar_opt"] = {"name": "CVaR(조건부 손실) 최적화", "category": "D: 비전통적", "weights": self.calc_cvar_optimization()}
+            methods["max_drawdown_con"] = {"name": "최대낙폭(MDD) 제약 포트폴리오", "category": "D: 비전통적", "weights": self.calc_max_drawdown_constrained()}
+            methods["tail_risk_parity"] = {"name": "꼬리위험 균형 (Tail Risk)", "category": "D: 비전통적", "weights": self.calc_tail_risk_parity()}
+            methods["tpa"] = {"name": "통합 포트폴리오 배분 (TPA)", "category": "D: 비전통적", "weights": self.calc_total_portfolio_allocation()}
 
-        # Adversarial Diversifier
-        first_20_weights = [m["weights"] for m in methods.values()]
-        centroid = np.mean(first_20_weights, axis=0)
+            methods["max_entropy"] = {"name": "최대 엔트로피 (자율 발견)", "category": "E: PC-Researcher", "weights": self.calc_maximum_entropy()}
 
-        methods["adversarial_diversifier"] = {
-            "name": "적대적 분산기 (Adversarial)",
-            "category": "D: 비전통적",
-            "weights": self.calc_adversarial_diversifier(centroid)
-        }
+            first_20_weights = [m["weights"] for m in methods.values()]
+            centroid = np.mean(first_20_weights, axis=0)
+
+            methods["adversarial_diversifier"] = {
+                "name": "적대적 분산기 (Adversarial)",
+                "category": "D: 비전통적",
+                "weights": self.calc_adversarial_diversifier(centroid)
+            }
 
         # 타깃 변동성 매칭(Target Volatility Matching): IPS 밴드 미달/초과 모델 스케일링 (적대적 분산기 제외)
         if min_vol is not None and max_vol is not None:

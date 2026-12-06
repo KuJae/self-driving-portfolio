@@ -36,7 +36,7 @@ export const PipelineVisualizer: React.FC<PipelineVisualizerProps> = ({
       id: 4,
       step: '04',
       label: 'PC 최적화',
-      meta: '21개 모델 · Vol Scaling',
+      meta: data ? `${data.pc_step.methods_count}개 모델 · Vol Scaling` : '모델 최적화',
     },
     {
       id: 5,

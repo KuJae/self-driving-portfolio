@@ -1,4 +1,5 @@
 export interface IPSConfig {
+  mode?: 'nps' | 'paper';
   universe_ids: string[];
   target_real_return: number;
   cpi_estimate: number;
@@ -82,6 +83,7 @@ export interface AssetBreakdownItem {
   name: string;
   ticker: string;
   category: string;
+  currency?: string;
   weight_pct: number;
   risk_contrib_pct: number;
   bench_weight_pct: number;
@@ -114,6 +116,7 @@ export interface FinalPortfolio {
 }
 
 export interface PipelineResult {
+  mode?: 'nps' | 'paper';
   ips: IPSConfig;
   macro_step: MacroStep;
   cma_step: {
@@ -228,6 +231,8 @@ export interface BacktestAnnual {
 }
 
 export interface BacktestResult {
+  mode?: string;
+  base_currency?: string;
   period: { start: string; end: string; months: number };
   rebalance: string;
   risk_free_pct: number;

@@ -120,6 +120,9 @@ class AssetClassManager:
             elif aid == "us_small_cap":
                 judge_val = auto_blend
                 rationale = "중소형주는 이미 경기 둔화 우려가 주가에 상당 부분 선반영되어 있어 마크다운 없이 Auto-Blend를 그대로 수용했습니다."
+            elif aid == "kr_equity":
+                judge_val = round(auto_blend + 0.3, 2)
+                rationale = "국내주식(KOSPI 200)은 CAPE 11.2배의 저평가 구간(코리아 디스카운트)에 있어 밸류에이션 안전마진을 반영해 +0.3%p 소폭 상향 조정했습니다."
             elif aid in ["intl_dev", "emg_mkts"]:
                 judge_val = round(auto_blend - 0.2, 2)
                 rationale = "매력적인 장기 밸류에이션(CAPE 13~15배)이 통화 및 지정학적 리스크를 충분히 상쇄하므로 경미한 -0.2%p 조정에 그쳤습니다."
@@ -146,9 +149,10 @@ class AssetClassManager:
             "candidates": candidates
         }
 
-    def generate_all_cmas(self, macro_regime: str) -> Dict[str, Any]:
+    def generate_all_cmas(self, macro_regime: str, asset_classes: List[Dict[str, Any]] = None) -> Dict[str, Any]:
         cma_results = {}
-        for asset in ASSET_CLASSES:
+        assets = asset_classes if asset_classes is not None else ASSET_CLASSES
+        for asset in assets:
             candidates = self.calculate_cma_candidates(asset, macro_regime)
             judge_res = self.run_cma_judge(asset, candidates, macro_regime)
             cma_results[asset["id"]] = {

@@ -5,7 +5,7 @@ Section 3.6, Exhibit 7, Exhibit 10, Exhibit 11.
 
 from typing import Dict, List, Any, Optional
 import numpy as np
-from app.config import IPSConfig, ASSET_CLASSES
+from app.config import IPSConfig, get_asset_classes
 
 class CIOAgent:
     """PC 제안들을 앙상블하고 기관 거버넌스 문서를 작성하는 최고투자책임자(CIO) 에이전트"""
@@ -15,7 +15,8 @@ class CIOAgent:
         self.asset_ids = asset_ids
         self.mu = expected_returns
         self.cov = cov_matrix
-        self.rf = 0.037
+        self.rf = 0.032 if ips.mode == "nps" else 0.037
+        self.asset_classes = get_asset_classes(ips.mode)
 
     def calculate_ensemble_weights(self, pc_methods: Dict[str, Dict[str, Any]], cro_reports: Dict[str, Dict[str, Any]],
                                    eligible: Optional[List[str]] = None) -> Dict[str, float]:
@@ -55,10 +56,10 @@ class CIOAgent:
         entropy = -np.sum(w_clean * np.log(w_clean))
         eff_n = float(np.exp(entropy))
 
-        # 60/40 벤치마크 비교
+        # 벤치마크 비교 (NPS: 국민연금 65/35 기준포트폴리오, Paper: 60/40)
         bench_w = np.zeros(n_assets)
         for i, aid in enumerate(self.asset_ids):
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), None)
+            item = next((a for a in self.asset_classes if a["id"] == aid), None)
             if item: bench_w[i] = item.get("bench_weight", 0.0)
         if np.sum(bench_w) > 0: bench_w /= np.sum(bench_w)
         
@@ -76,7 +77,7 @@ class CIOAgent:
         risk_contribs = (final_weights * mrc) / max(port_var, 1e-6)
 
         for i, aid in enumerate(self.asset_ids):
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), {})
+            item = next((a for a in self.asset_classes if a["id"] == aid), {})
             w_pct = round(final_weights[i] * 100, 2)
             rc_pct = round(risk_contribs[i] * 100, 2)
             cat = item.get("category", "")
@@ -91,6 +92,7 @@ class CIOAgent:
                 "name": item.get("name", aid),
                 "ticker": item.get("ticker", ""),
                 "category": cat,
+                "currency": item.get("currency", "USD"),
                 "weight_pct": w_pct,
                 "risk_contrib_pct": rc_pct,
                 "bench_weight_pct": round(bench_w[i] * 100, 2)
@@ -114,11 +116,11 @@ class CIOAgent:
                 "cash": round(cash_sum, 2)
             },
             "benchmark_comparison": {
-                "benchmark_name": "60/40 글로벌 주식/국채 벤치마크",
+                "benchmark_name": "국민연금 기준포트폴리오 (65/35)" if self.ips.mode == "nps" else "60/40 글로벌 주식/국채 벤치마크",
                 "bench_return_pct": round(bench_ret * 100, 2),
                 "bench_volatility_pct": round(bench_vol * 100, 2),
                 "bench_sharpe": round(bench_sharpe, 3),
-                "bench_mdd_est_pct": -34.3,
+                "bench_mdd_est_pct": round(-bench_vol * 2.3 * 100, 1) if self.ips.mode == "nps" else -34.3,
                 "excess_return_pct": round((ret - bench_ret) * 100, 2),
                 "volatility_reduction_pct": round((bench_vol - vol) * 100, 2)
             }

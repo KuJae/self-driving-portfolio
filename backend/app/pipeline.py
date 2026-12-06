@@ -4,7 +4,7 @@ Pipeline Orchestrator: Chains all 6 stages of the Self-Driving Portfolio Agentic
 
 from typing import Dict, Any, Optional
 import numpy as np
-from app.config import IPSConfig, DEFAULT_IPS, ASSET_CLASSES
+from app.config import IPSConfig, DEFAULT_IPS, get_asset_classes, get_default_ips
 from app.agents.macro_agent import MacroAgent
 from app.agents.asset_class_agent import AssetClassManager
 from app.agents.covariance_agent import CovarianceAgent
@@ -16,8 +16,10 @@ from app.agents.cio_agent import CIOAgent
 class SelfDrivingPortfolioPipeline:
     def __init__(self, ips: Optional[IPSConfig] = None):
         self.ips = ips or DEFAULT_IPS
+        self.mode = self.ips.mode
+        self.asset_classes = get_asset_classes(self.mode)
         self.macro_agent = MacroAgent()
-        self.ac_manager = AssetClassManager()
+        self.ac_manager = AssetClassManager(risk_free_rate=0.032 if self.mode == "nps" else 0.037)
         self.cov_agent = CovarianceAgent()
 
     def run(self, custom_macro: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
@@ -26,17 +28,22 @@ class SelfDrivingPortfolioPipeline:
         macro_regime = macro_result["regime"]
 
         # Step 2: Asset Class Agents & CMA Judge
-        cma_results = self.ac_manager.generate_all_cmas(macro_regime)
+        cma_results = self.ac_manager.generate_all_cmas(macro_regime, asset_classes=self.asset_classes)
         
-        asset_ids = self.ips.universe_ids
+        valid_ids = {a["id"] for a in self.asset_classes}
+        asset_ids = [aid for aid in self.ips.universe_ids if aid in valid_ids]
+        if not asset_ids:
+            asset_ids = [a["id"] for a in self.asset_classes]
         expected_returns = np.array([cma_results[aid]["expected_return"] for aid in asset_ids])
 
         # Step 3: Covariance Agent
         cov_result = self.cov_agent.estimate(asset_ids, macro_regime)
         cov_matrix = cov_result["covariance_matrix"]
 
-        # Step 4: Portfolio Construction (PC) Agents (21 Methods)
-        pc_engine = PortfolioConstructionEngine(asset_ids, expected_returns, cov_matrix, cma_results=cma_results)
+        # Step 4: Portfolio Construction (PC) Agents (NPS 6 Core / Paper 21 Full)
+        pc_engine = PortfolioConstructionEngine(
+            asset_ids, expected_returns, cov_matrix, cma_results=cma_results, mode=self.mode
+        )
         pc_methods = pc_engine.execute_all_pc_agents(
             min_vol=self.ips.volatility_min / 100.0,
             max_vol=self.ips.volatility_max / 100.0,
@@ -63,6 +70,7 @@ class SelfDrivingPortfolioPipeline:
                                                    method_weights, governance)
 
         return {
+            "mode": self.mode,
             "ips": self.ips.dict(),
             "macro_step": macro_result,
             "cma_step": {

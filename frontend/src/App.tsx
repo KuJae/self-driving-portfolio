@@ -27,6 +27,7 @@ const initialTab = (): TabId => {
 };
 
 export function App() {
+  const [mode, setMode] = useState<'nps' | 'paper'>('nps');
   const [data, setData] = useState<PipelineResult | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [running, setRunning] = useState<boolean>(false);
@@ -35,11 +36,11 @@ export function App() {
   const [isIpsOpen, setIsIpsOpen] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchLatestRun = async () => {
+  const fetchLatestRun = async (targetMode: 'nps' | 'paper' = mode) => {
     try {
       setLoading(true);
       setError(null);
-      const res = await fetch(`${API_BASE_URL}/api/pipeline/latest`);
+      const res = await fetch(`${API_BASE_URL}/api/pipeline/latest?mode=${targetMode}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json);
@@ -51,17 +52,23 @@ export function App() {
   };
 
   useEffect(() => {
-    fetchLatestRun();
-  }, []);
+    fetchLatestRun(mode);
+  }, [mode]);
+
+  const handleChangeMode = (nextMode: 'nps' | 'paper') => {
+    if (nextMode === mode) return;
+    setMode(nextMode);
+  };
 
   const handleRunPipeline = async (customIps?: IPSConfig) => {
     try {
       setRunning(true);
       setError(null);
+      const ipsPayload = customIps ? { ...customIps, mode } : data?.ips ? { ...data.ips, mode } : undefined;
       const res = await fetch(`${API_BASE_URL}/api/pipeline/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ips: customIps || data?.ips }),
+        body: JSON.stringify({ ips: ipsPayload, mode }),
       });
       if (!res.ok) throw new Error(`실행 실패: ${res.statusText}`);
       const json = await res.json();
@@ -90,6 +97,8 @@ export function App() {
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-slate-900 flex flex-col">
       <Header
+        mode={mode}
+        onChangeMode={handleChangeMode}
         onOpenIps={() => setIsIpsOpen(true)}
         onRunPipeline={() => handleRunPipeline()}
         isRunning={running}
@@ -139,7 +148,7 @@ export function App() {
             </div>
             <button
               type="button"
-              onClick={fetchLatestRun}
+              onClick={() => fetchLatestRun(mode)}
               className="px-3 py-1 bg-white border border-amber-300 hover:bg-amber-100 rounded text-amber-900 font-medium"
             >
               재연결

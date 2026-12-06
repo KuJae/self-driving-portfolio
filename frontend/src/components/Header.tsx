@@ -3,6 +3,8 @@ import { RefreshCw, SlidersHorizontal, ShieldCheck, ShieldAlert, ChevronDown } f
 import type { Governance } from '../types';
 
 interface HeaderProps {
+  mode: 'nps' | 'paper';
+  onChangeMode: (mode: 'nps' | 'paper') => void;
   onOpenIps: () => void;
   onRunPipeline: () => void;
   isRunning: boolean;
@@ -11,6 +13,8 @@ interface HeaderProps {
 }
 
 export const Header: React.FC<HeaderProps> = ({
+  mode,
+  onChangeMode,
   onOpenIps,
   onRunPipeline,
   isRunning,
@@ -38,13 +42,39 @@ export const Header: React.FC<HeaderProps> = ({
               </span>
             </div>
             <p className="hidden sm:block text-[11px] text-slate-500 truncate">
-              기관 전략적 자산배분(SAA) 의사결정 지원 시스템 · Ang, Azimbayev &amp; Kim (2026)
+              {mode === 'nps'
+                ? '국민연금 기준포트폴리오(65/35) AI Co-Pilot · 국내자산 + 실제 KRW=X 연동'
+                : 'Andrew Ang, Nazym Azimbayev & Kim (2026) 원문 재현 모드 · 21모델 · USD'}
             </p>
           </div>
         </div>
 
-        {/* 우측 거버넌스 상태 + 액션 버튼 */}
+        {/* 우측 모드 전환 + 거버넌스 상태 + 액션 버튼 */}
         <div className="flex items-center gap-2 flex-shrink-0">
+          <div className="inline-flex rounded-md bg-slate-100 p-0.5 border border-slate-200 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => onChangeMode('nps')}
+              className={`px-2.5 py-1 rounded transition ${
+                mode === 'nps'
+                  ? 'bg-[#051C2C] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              국민연금 (6모델·KRW)
+            </button>
+            <button
+              type="button"
+              onClick={() => onChangeMode('paper')}
+              className={`px-2.5 py-1 rounded transition ${
+                mode === 'paper'
+                  ? 'bg-[#051C2C] text-white shadow-sm'
+                  : 'text-slate-600 hover:text-slate-900'
+              }`}
+            >
+              논문 재현 (21모델·USD)
+            </button>
+          </div>
           {governance && (
             <div className="relative">
               <button

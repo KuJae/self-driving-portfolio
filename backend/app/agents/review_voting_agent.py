@@ -88,10 +88,12 @@ class StrategyReviewEngine:
                 scores[cand_key] = s
 
             ranked_cands = sorted(scores.items(), key=lambda x: x[1], reverse=True)
-            for idx, (ck, _) in enumerate(ranked_cands[:5]):
-                borda_votes[ck] += (5 - idx)
+            top_k = 3 if n <= 8 else 5
+            bottom_pen = 1 if n <= 8 else 2
+            for idx, (ck, _) in enumerate(ranked_cands[:top_k]):
+                borda_votes[ck] += (top_k - idx)
             bottom_key = ranked_cands[-1][0]
-            borda_votes[bottom_key] -= 2
+            borda_votes[bottom_key] -= bottom_pen
 
         v_vals = list(borda_votes.values())
         min_v, max_v = min(v_vals), max(v_vals)

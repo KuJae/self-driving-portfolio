@@ -45,10 +45,12 @@ export const BacktestTab: React.FC<BacktestTabProps> = ({ data }) => {
   const [costBps, setCostBps] = useState<number>(10);
   const [fxHedge, setFxHedge] = useState<number>(50);
 
+  const mode = data.mode || data.ips.mode || 'nps';
+
   useEffect(() => {
     let cancelled = false;
     setError(null);
-    fetch(`/api/backtest?cost_bps=${costBps}&fx_hedge=${fxHedge}`)
+    fetch(`/api/backtest?mode=${mode}&cost_bps=${costBps}&fx_hedge=${fxHedge}`)
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
@@ -62,7 +64,7 @@ export const BacktestTab: React.FC<BacktestTabProps> = ({ data }) => {
     return () => {
       cancelled = true;
     };
-  }, [data, costBps, fxHedge]);
+  }, [data, mode, costBps, fxHedge]);
 
   const navData = useMemo(() => {
     if (!bt) return [];
@@ -191,7 +193,7 @@ export const BacktestTab: React.FC<BacktestTabProps> = ({ data }) => {
           </label>
 
           <a
-            href="/api/backtest/data.csv"
+            href={`/api/backtest/data.csv?mode=${mode}`}
             download
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md bg-slate-100 hover:bg-slate-200 border border-slate-300 text-slate-800 font-medium transition"
           >

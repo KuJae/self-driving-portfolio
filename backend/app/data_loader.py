@@ -10,7 +10,10 @@ from app.config import ASSET_CLASSES
 
 # Calibrated annualized returns & volatilities based on 1996-2026 historical multi-asset data
 BASE_HISTORICAL_STATS = {
-    "us_large_cap": {"mean_ret": 0.105, "vol": 0.155, "yield": 0.015, "growth": 0.055},
+    "kr_equity":     {"mean_ret": 0.082, "vol": 0.175, "yield": 0.022, "growth": 0.045},
+    "kr_bond_short": {"mean_ret": 0.031, "vol": 0.024, "yield": 0.032, "growth": 0.000},
+    "kr_bond_long":  {"mean_ret": 0.038, "vol": 0.068, "yield": 0.034, "growth": 0.000},
+    "us_large_cap":  {"mean_ret": 0.105, "vol": 0.155, "yield": 0.015, "growth": 0.055},
     "us_growth":    {"mean_ret": 0.118, "vol": 0.180, "yield": 0.008, "growth": 0.075},
     "us_value":     {"mean_ret": 0.095, "vol": 0.150, "yield": 0.024, "growth": 0.040},
     "us_small_cap": {"mean_ret": 0.100, "vol": 0.195, "yield": 0.014, "growth": 0.050},
@@ -37,9 +40,9 @@ def generate_correlation_matrix(asset_ids: List[str]) -> np.ndarray:
     id_to_idx = {aid: idx for idx, aid in enumerate(asset_ids)}
     
     # Asset category groupings
-    equity_ids = {"us_large_cap", "us_growth", "us_value", "us_small_cap", "intl_dev", "emg_mkts"}
-    bond_ids = {"sh_treas", "int_treas", "lt_treas", "ig_corps", "hy_corps", "intl_sov", "intl_corps", "usd_em_debt"}
-    treasury_ids = {"sh_treas", "int_treas", "lt_treas"}
+    equity_ids = {"kr_equity", "us_large_cap", "us_growth", "us_value", "us_small_cap", "intl_dev", "emg_mkts"}
+    bond_ids = {"kr_bond_short", "kr_bond_long", "sh_treas", "int_treas", "lt_treas", "ig_corps", "hy_corps", "intl_sov", "intl_corps", "usd_em_debt"}
+    treasury_ids = {"kr_bond_short", "kr_bond_long", "sh_treas", "int_treas", "lt_treas"}
     
     for i in range(n):
         for j in range(i + 1, n):

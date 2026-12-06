@@ -48,11 +48,13 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
     { name: '현금 버퍼 (Cash)', key: '현금', value: exp.cash, color: CATEGORY_COLORS['현금'] },
   ];
 
+  const isNps = (data.mode || data.ips.mode) === 'nps';
+  const bmShort = isNps ? '기준 65/35' : '60/40 BM';
   const benchmarkBarData = [
-    { name: '기대수익률 (%)', '최종 SAA': fp.expected_return_pct, '60/40 BM': comp.bench_return_pct },
-    { name: '연 변동성 (%)', '최종 SAA': fp.volatility_pct, '60/40 BM': comp.bench_volatility_pct },
-    { name: '샤프지수 (×10)', '최종 SAA': Math.round(fp.sharpe_ratio * 100) / 10, '60/40 BM': Math.round(comp.bench_sharpe * 100) / 10 },
-    { name: '예상 MDD (%)', '최종 SAA': Math.abs(fp.max_drawdown_est_pct), '60/40 BM': Math.abs(comp.bench_mdd_est_pct) },
+    { name: '기대수익률 (%)', '최종 SAA': fp.expected_return_pct, '벤치마크': comp.bench_return_pct },
+    { name: '연 변동성 (%)', '최종 SAA': fp.volatility_pct, '벤치마크': comp.bench_volatility_pct },
+    { name: '샤프지수 (×10)', '최종 SAA': Math.round(fp.sharpe_ratio * 100) / 10, '벤치마크': Math.round(comp.bench_sharpe * 100) / 10 },
+    { name: '예상 MDD (%)', '최종 SAA': Math.abs(fp.max_drawdown_est_pct), '벤치마크': Math.abs(comp.bench_mdd_est_pct) },
   ];
 
   const realReturn = fp.expected_return_pct - data.ips.cpi_estimate;
@@ -82,7 +84,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
           <div className="text-[11px] font-medium text-slate-500">샤프 지수 (Sharpe)</div>
           <div className="text-2xl font-bold text-blue-700 tabular-nums mt-1">{fp.sharpe_ratio}</div>
           <div className="text-[11px] text-emerald-700 font-medium mt-1 tabular-nums">
-            60/40 ({comp.bench_sharpe}) 대비 우위
+            {bmShort} ({comp.bench_sharpe}) 대비 우위
           </div>
         </div>
 
@@ -93,7 +95,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
           </div>
           <div className="text-2xl font-bold text-rose-700 tabular-nums mt-1">{fp.max_drawdown_est_pct}%</div>
           <div className="text-[11px] text-emerald-700 font-medium mt-1 tabular-nums">
-            60/40 ({comp.bench_mdd_est_pct}%) 대비 방어
+            {bmShort} ({comp.bench_mdd_est_pct}%) 대비 방어
           </div>
         </div>
 
@@ -114,7 +116,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
             <InfoTooltip text="정보 엔트로피 기반 실질 분산 자산 개수입니다. 숫자가 클수록 특정 ETF 쏠림 없이 고르게 분산됨을 뜻합니다." />
           </div>
           <div className="text-2xl font-bold text-slate-900 tabular-nums mt-1">{fp.effective_n}개</div>
-          <div className="text-[11px] text-slate-500 mt-1">18개 ETF 유니버스</div>
+          <div className="text-[11px] text-slate-500 mt-1">{fp.asset_breakdown.length}개 ETF 유니버스</div>
         </div>
       </div>
 
@@ -175,7 +177,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
           <div>
             <div className="border-b border-slate-100 pb-3 mb-4 flex items-center justify-between">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">최종 SAA 포트폴리오 vs 60/40 전통 벤치마크</h3>
+                <h3 className="text-sm font-bold text-slate-900">최종 SAA 포트폴리오 vs {comp.benchmark_name}</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
                   기대수익률, 사전 변동성, 샤프지수 및 예상 최대낙폭(절대값) 비교
                 </p>
@@ -194,7 +196,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
                   <Tooltip contentStyle={LIGHT_TOOLTIP} cursor={{ fill: '#F1F5F9' }} />
                   <Legend wrapperStyle={{ fontSize: 12 }} />
                   <Bar dataKey="최종 SAA" fill="#051C2C" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
-                  <Bar dataKey="60/40 BM" fill="#94A3B8" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
+                  <Bar dataKey="벤치마크" name={bmShort} fill="#94A3B8" radius={[4, 4, 0, 0]} maxBarSize={36} isAnimationActive={false} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
@@ -203,24 +205,26 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
           <div className="mt-4 p-3 rounded-md bg-slate-50 border border-slate-200 flex items-start gap-2 text-xs text-slate-700">
             <CheckCircle2 className="h-4 w-4 text-emerald-600 flex-shrink-0 mt-0.5" />
             <p className="leading-relaxed">
-              <strong>거버넌스 진단:</strong> 60/40 벤치마크 대비 사전 트래킹 에러는{' '}
+              <strong>거버넌스 진단:</strong> {comp.benchmark_name} 대비 사전 트래킹 에러는{' '}
               <strong className="text-slate-900 tabular-nums">{fp.tracking_error_pct}%</strong>(한도 {data.ips.tracking_error_limit}%) 이내로 통제되며, 예상 최대낙폭(MDD)을{' '}
-              <strong className="text-slate-900 tabular-nums">{comp.bench_mdd_est_pct}% → {fp.max_drawdown_est_pct}%</strong>로 크게 축소했습니다.
+              <strong className="text-slate-900 tabular-nums">{comp.bench_mdd_est_pct}% → {fp.max_drawdown_est_pct}%</strong>로 방어합니다.
             </p>
           </div>
         </div>
       </div>
 
-      {/* 하단 18개 ETF 최종 권고 비중 및 리스크 기여도 표 */}
+      {/* 하단 자산군별 최종 권고 비중 및 리스크 기여도 표 */}
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
           <div>
-            <h3 className="text-sm font-bold text-slate-900">18개 자산군별 최종 권고 비중 및 리스크 기여도 (Exhibit 11)</h3>
+            <h3 className="text-sm font-bold text-slate-900">
+              {fp.asset_breakdown.length}개 자산군별 최종 권고 비중 및 리스크 기여도 ({isNps ? '국내자산 + 글로벌 ETF' : 'Exhibit 11'})
+            </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              각 유동성 ETF의 목표 비중, 포트폴리오 전체 변동성에 대한 한계 위험 기여도(RC) 및 60/40 대비 액티브 틸트
+              각 유동성 ETF의 목표 비중, 포트폴리오 전체 변동성에 대한 한계 위험 기여도(RC) 및 {bmShort} 대비 액티브 틸트
             </p>
           </div>
-          <span className="text-[11px] font-mono text-slate-500">18 ETF Proxies</span>
+          <span className="text-[11px] font-mono text-slate-500">{fp.asset_breakdown.length} ETFs</span>
         </div>
 
         <div className="overflow-x-auto">
@@ -229,16 +233,18 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
               <tr>
                 <th className="py-2.5 px-4">자산군 명칭</th>
                 <th className="py-2.5 px-3">티커</th>
+                <th className="py-2.5 px-3">통화</th>
                 <th className="py-2.5 px-3">대분류</th>
                 <th className="py-2.5 px-3 text-right">목표 비중</th>
                 <th className="py-2.5 px-3 text-right">위험 기여도 (RC)</th>
-                <th className="py-2.5 px-3 text-right">60/40 BM</th>
+                <th className="py-2.5 px-3 text-right">{bmShort}</th>
                 <th className="py-2.5 px-4 text-right">액티브 틸트</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {fp.asset_breakdown.map((asset) => {
                 const tilt = asset.weight_pct - asset.bench_weight_pct;
+                const isKrw = asset.currency === 'KRW';
                 const badgeColor =
                   asset.category === '주식'
                     ? 'bg-blue-50 text-blue-700 border-blue-200'
@@ -251,6 +257,17 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data }) => {
                   <tr key={asset.id} className="hover:bg-slate-50/80 transition">
                     <td className="py-2.5 px-4 font-medium text-slate-900">{asset.name}</td>
                     <td className="py-2.5 px-3 font-mono font-semibold text-blue-700">{asset.ticker}</td>
+                    <td className="py-2.5 px-3">
+                      <span
+                        className={`px-1.5 py-0.5 rounded font-mono text-[10px] font-bold border ${
+                          isKrw
+                            ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                            : 'bg-slate-50 text-slate-600 border-slate-200'
+                        }`}
+                      >
+                        {asset.currency || 'USD'}
+                      </span>
+                    </td>
                     <td className="py-2.5 px-3">
                       <span className={`px-2 py-0.5 rounded text-[11px] font-medium border ${badgeColor}`}>
                         {asset.category}

@@ -50,18 +50,33 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
           </p>
         </div>
 
-        <div className="bg-white border border-slate-200 rounded-lg p-4">
-          <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 uppercase tracking-wider mb-1">
-            <ShieldAlert className="h-3.5 w-3.5" />
-            <span>적대적 분산 에이전트 (소수의견)</span>
+        {adv ? (
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-rose-700 uppercase tracking-wider mb-1">
+              <ShieldAlert className="h-3.5 w-3.5" />
+              <span>적대적 분산 에이전트 (소수의견)</span>
+            </div>
+            <div className="text-sm font-bold text-slate-900 tabular-nums">
+              동료 투표 {adv.vote}표 · 변동성 {adv.volatility.toFixed(1)}% ({adv.is_compliant ? '적격' : 'IPS 제외'})
+            </div>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              집단사고(Groupthink)를 견제하기 위해 컨센서스와 의도적으로 직교(Orthogonal)하도록 설계되었으며, IPS 변동성 상한 초과로 최종 앙상블에서는 제외되었습니다.
+            </p>
           </div>
-          <div className="text-sm font-bold text-slate-900 tabular-nums">
-            동료 투표 {adv?.vote ?? -40}표 · 변동성 {adv?.volatility.toFixed(1)}% ({adv?.is_compliant ? '적격' : 'IPS 제외'})
+        ) : (
+          <div className="bg-white border border-slate-200 rounded-lg p-4">
+            <div className="flex items-center gap-1.5 text-[11px] font-bold text-indigo-700 uppercase tracking-wider mb-1">
+              <Award className="h-3.5 w-3.5" />
+              <span>국민연금 실무 모드 (핵심 6모델)</span>
+            </div>
+            <div className="text-sm font-bold text-slate-900">
+              4대 패밀리 정예 6모델 집중 심의
+            </div>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              기준포트폴리오(65/35)·동일가중·MVO·정식 베이지안 블랙-리터만·위험균형·CVaR 6개 핵심 모델의 가정과 결과를 투명하게 비교합니다. (상단 토글로 논문 21모델 전환 가능)
+            </p>
           </div>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-            집단사고(Groupthink)를 견제하기 위해 컨센서스와 의도적으로 직교(Orthogonal)하도록 설계되었으며, IPS 변동성 상한 초과로 최종 앙상블에서는 제외되었습니다.
-          </p>
-        </div>
+        )}
       </div>
 
       {/* 21개 포트폴리오 동적 보르다 투표 리더보드 */}

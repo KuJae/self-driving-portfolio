@@ -5,7 +5,7 @@ Chief Risk Officer (CRO) Agent (한글화).
 
 from typing import Dict, List, Any
 import numpy as np
-from app.config import IPSConfig, ASSET_CLASSES
+from app.config import IPSConfig, get_asset_classes
 
 class CROAgent:
     def __init__(self, ips: IPSConfig, asset_ids: List[str], expected_returns: np.ndarray, cov_matrix: np.ndarray):
@@ -13,12 +13,13 @@ class CROAgent:
         self.asset_ids = asset_ids
         self.mu = expected_returns
         self.cov = cov_matrix
-        self.rf = 0.037
+        self.rf = 0.032 if ips.mode == "nps" else 0.037
+        self.asset_classes = get_asset_classes(ips.mode)
         
-        # 60/40 벤치마크 가중치
+        # 벤치마크 가중치 (NPS: 기준포트폴리오 65/35, Paper: 전통 60/40)
         self.bench_weights = np.zeros(len(asset_ids))
         for i, aid in enumerate(asset_ids):
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), None)
+            item = next((a for a in self.asset_classes if a["id"] == aid), None)
             if item:
                 self.bench_weights[i] = item.get("bench_weight", 0.0)
         s = np.sum(self.bench_weights)
@@ -53,7 +54,7 @@ class CROAgent:
         cash_weight = 0.0
 
         for i, aid in enumerate(self.asset_ids):
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), {})
+            item = next((a for a in self.asset_classes if a["id"] == aid), {})
             c = item.get("category", "")
             if c == "주식": eq_weight += weights[i]
             elif c == "채권": fi_weight += weights[i]
