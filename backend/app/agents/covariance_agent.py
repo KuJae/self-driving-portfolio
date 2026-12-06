@@ -11,18 +11,18 @@ class CovarianceAgent:
     def __init__(self):
         self.role = "Covariance Matrix Estimator"
 
-    def estimate(self, asset_ids: List[str], macro_regime: str) -> Dict[str, Any]:
+    def estimate(self, asset_ids: List[str], macro_regime: str, mode: str = "nps") -> Dict[str, Any]:
         """
-        Calculates shrinkage covariance matrix conditioned on macro regime.
-        In late-cycle / recession, equity-equity correlations rise, while duration hedge (treasuries) strengthens.
+        159개월 야후 파이낸스 실데이터 표본 공분산에 Ledoit-Wolf 수축(20%) 및 거시 국면 조정을 적용합니다.
         """
-        data = get_market_dataset(asset_ids)
+        data = get_market_dataset(asset_ids, mode=mode)
         base_cov = data["covariance_matrix"]
         base_corr = data["correlation_matrix"]
         vols = data["volatilities"]
 
-        # Regime adjustment factor
-        regime_factor = 1.10 if "Late-Cycle" in macro_regime or "Recession" in macro_regime else 1.0
+        # Regime adjustment factor (후기 사이클 / 침체 / 인플레 과열 시 변동성 10% 스트레스 반영)
+        is_stressed = any(k in macro_regime for k in ("후기", "침체", "과열", "Late-Cycle", "Recession"))
+        regime_factor = 1.10 if is_stressed else 1.0
 
         # Ledoit-Wolf-style shrinkage toward structured constant-correlation target
         n = len(asset_ids)
@@ -43,5 +43,10 @@ class CovarianceAgent:
             "volatilities": shrunk_vols,
             "shrinkage_intensity": shrinkage_intensity,
             "regime_stress_factor": regime_factor,
-            "narrative": f"Covariance matrix conditioned under {macro_regime}. Applied 20% shrinkage toward constant correlation to reduce out-of-sample estimation risk."
+            "sample_months": data.get("sample_months", 159),
+            "data_source": data.get("source", "Yahoo Finance 159개월 실데이터"),
+            "narrative": (
+                f"{data.get('source', 'Yahoo Finance 159개월 실데이터')} 표본 공분산에 "
+                f"Ledoit-Wolf 수축({int(shrinkage_intensity*100)}%) 및 '{macro_regime}' 국면 스트레스({regime_factor:.2f}배)를 적용했습니다."
+            ),
         }

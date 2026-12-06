@@ -73,7 +73,7 @@ export function App() {
     setMode(nextMode);
   };
 
-  const handleRunPipeline = async (customIps?: IPSConfig) => {
+  const handleRunPipeline = async (customIps?: IPSConfig, customMacro?: Record<string, unknown>) => {
     try {
       setRunning(true);
       setError(null);
@@ -81,7 +81,7 @@ export function App() {
       const res = await fetch(`${API_BASE_URL}/api/pipeline/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ips: ipsPayload, mode }),
+        body: JSON.stringify({ ips: ipsPayload, mode, custom_macro: customMacro }),
       });
       if (!res.ok) throw new Error(`실행 실패: ${res.statusText}`);
       const json = await res.json();
@@ -181,7 +181,13 @@ export function App() {
             {activeTab === 'overview' && (
               <OverviewTab data={data} activeStage={activeStage} onSelectStage={handleStageSelect} />
             )}
-            {activeTab === 'cma' && <CmaTab data={data} />}
+            {activeTab === 'cma' && (
+              <CmaTab
+                data={data}
+                isRunning={running}
+                onSelectScenario={(macroPayload) => handleRunPipeline(undefined, macroPayload)}
+              />
+            )}
             {activeTab === 'deliberation' && <VotingTab data={data} />}
             {activeTab === 'backtest' && <BacktestTab data={data} />}
             {activeTab === 'memo' && <BoardMemoTab data={data} />}

@@ -1,16 +1,68 @@
 import React from 'react';
-import { Scale } from 'lucide-react';
+import { Scale, Database, RefreshCw } from 'lucide-react';
 import type { PipelineResult } from '../types';
 
 interface CmaTabProps {
   data: PipelineResult;
+  isRunning?: boolean;
+  onSelectScenario?: (macroPayload?: Record<string, unknown>) => void;
 }
 
-export const CmaTab: React.FC<CmaTabProps> = ({ data }) => {
+const MACRO_SCENARIOS: Array<{
+  id: string;
+  label: string;
+  desc: string;
+  payload?: Record<string, unknown>;
+}> = [
+  { id: 'fred_live', label: 'FRED 실데이터 기준', desc: '미국 연준 최신 공식 지표', payload: undefined },
+  {
+    id: 'stagflation',
+    label: '스태그플레이션 충격',
+    desc: '성장 둔화 + 고물가',
+    payload: {
+      scenario_id: 'stagflation',
+      gdp_growth_revision: -0.35,
+      payroll_trend: -0.40,
+      cpi_inflation: 0.55,
+      monetary_policy_stance: 0.30,
+      financial_conditions: -0.25,
+    },
+  },
+  {
+    id: 'recession',
+    label: '경기 침체 충격',
+    desc: '성장 급락 + 물가 하락',
+    payload: {
+      scenario_id: 'recession',
+      gdp_growth_revision: -0.65,
+      payroll_trend: -0.55,
+      cpi_inflation: -0.20,
+      monetary_policy_stance: -0.40,
+      financial_conditions: -0.60,
+    },
+  },
+  {
+    id: 'expansion',
+    label: '연착륙 · 골디락스',
+    desc: '견조한 성장 + 물가 안정',
+    payload: {
+      scenario_id: 'expansion',
+      gdp_growth_revision: 0.45,
+      payroll_trend: 0.35,
+      cpi_inflation: 0.10,
+      monetary_policy_stance: 0.0,
+      financial_conditions: 0.35,
+    },
+  },
+];
+
+export const CmaTab: React.FC<CmaTabProps> = ({ data, isRunning, onSelectScenario }) => {
   const cmas = data.cma_step.cmas;
   const macro = data.macro_step;
   const allAssets = Object.values(cmas);
   const equityAssets = allAssets.filter((a) => a.category === '주식' || a.asset_id === 'reits');
+  const activeScenario = macro.scenario_id || 'fred_live';
+  const fredList = macro.fred_indicators ? Object.values(macro.fred_indicators) : [];
 
   const dims = [
     { label: '성장 모멘텀 (GDP · 고용)', val: macro.dimension_scores.growth },
@@ -21,6 +73,65 @@ export const CmaTab: React.FC<CmaTabProps> = ({ data }) => {
 
   return (
     <div className="space-y-6">
+      {/* 거시 시나리오 시뮬레이터 & FRED 원시 지표 바 */}
+      <div className="bg-white border border-slate-200 rounded-lg p-4 space-y-3">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
+          <div className="flex items-center gap-2 text-xs">
+            <Database className="h-4 w-4 text-emerald-600 flex-shrink-0" />
+            <span className="font-bold text-slate-900">거시 시나리오 시뮬레이터 (FRED 실데이터 + 스트레스 테스트)</span>
+            {macro.fred_fetched_at && (
+              <span className="text-[11px] text-slate-400 font-mono">FRED 기준일 {macro.fred_fetched_at}</span>
+            )}
+          </div>
+          {isRunning && (
+            <span className="inline-flex items-center gap-1 text-xs text-blue-700 font-medium">
+              <RefreshCw className="h-3.5 w-3.5 animate-spin" />
+              국면 재계산 중...
+            </span>
+          )}
+        </div>
+
+        {onSelectScenario && (
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            {MACRO_SCENARIOS.map((sc) => {
+              const active = activeScenario === sc.id;
+              return (
+                <button
+                  key={sc.id}
+                  type="button"
+                  disabled={isRunning}
+                  onClick={() => onSelectScenario(sc.payload)}
+                  className={`text-left px-3 py-2 rounded-md border text-xs transition ${
+                    active
+                      ? 'bg-[#051C2C] text-white border-[#051C2C]'
+                      : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <div className="font-semibold">{sc.label}</div>
+                  <div className={`text-[10px] mt-0.5 ${active ? 'text-slate-300' : 'text-slate-500'}`}>{sc.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {fredList.length > 0 && (
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100">
+            {fredList.map((ind) => (
+              <div key={ind.series_id} className="px-2.5 py-2 rounded bg-slate-50 border border-slate-200/80 text-[11px]">
+                <div className="text-slate-500 truncate" title={ind.label}>{ind.label}</div>
+                <div className="flex items-baseline justify-between mt-0.5 tabular-nums">
+                  <span className="font-mono font-bold text-slate-900 text-xs">
+                    {ind.value}{ind.unit}
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400">{ind.as_of.slice(0, 7)}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       {/* 거시 국면 진단 카드 */}
       <div className="bg-white border border-slate-200 rounded-lg p-5">
         <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-6">

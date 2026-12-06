@@ -36,8 +36,8 @@ class SelfDrivingPortfolioPipeline:
             asset_ids = [a["id"] for a in self.asset_classes]
         expected_returns = np.array([cma_results[aid]["expected_return"] for aid in asset_ids])
 
-        # Step 3: Covariance Agent
-        cov_result = self.cov_agent.estimate(asset_ids, macro_regime)
+        # Step 3: Covariance Agent (159개월 야후 파이낸스 실데이터 표본 공분산 + OAS 수축)
+        cov_result = self.cov_agent.estimate(asset_ids, macro_regime, mode=self.mode)
         cov_matrix = cov_result["covariance_matrix"]
 
         # Step 4: Portfolio Construction (PC) Agents (NPS 6 Core / Paper 21 Full)

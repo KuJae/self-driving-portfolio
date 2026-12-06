@@ -14,8 +14,22 @@ export interface IPSConfig {
   autonomy_level: string;
 }
 
+export interface FredIndicatorItem {
+  series_id: string;
+  label: string;
+  value: number;
+  delta_12m?: number;
+  unit: string;
+  as_of: string;
+  score: number;
+}
+
 export interface MacroStep {
   agent: string;
+  scenario_id?: string;
+  fred_source?: string;
+  fred_fetched_at?: string;
+  fred_indicators?: Record<string, FredIndicatorItem>;
   regime: string;
   regime_slug: string;
   confidence: number;
