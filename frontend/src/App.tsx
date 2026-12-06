@@ -1,6 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Header } from './components/Header';
-import { PipelineVisualizer } from './components/PipelineVisualizer';
 import { OverviewTab } from './components/OverviewTab';
 import { VotingTab } from './components/VotingTab';
 import { CmaTab } from './components/CmaTab';
@@ -11,18 +10,19 @@ import type { PipelineResult, IPSConfig } from './types';
 import { LayoutDashboard, Users, Scale, FileText, History, AlertCircle, RefreshCw, ShieldAlert } from 'lucide-react';
 
 const API_BASE_URL = '';
-type TabId = 'overview' | 'cma' | 'voting' | 'backtest' | 'memo';
+type TabId = 'overview' | 'cma' | 'deliberation' | 'backtest' | 'memo';
 
 const TABS: { id: TabId; label: string; icon: typeof LayoutDashboard }[] = [
   { id: 'overview', label: '종합 포트폴리오', icon: LayoutDashboard },
   { id: 'cma', label: '거시 국면 · CMA', icon: Scale },
-  { id: 'voting', label: '전략 심의 · 모델 가정', icon: Users },
+  { id: 'deliberation', label: '전략 심의 · 모델 가정', icon: Users },
   { id: 'backtest', label: '실데이터 백테스트', icon: History },
   { id: 'memo', label: '이사회 보고서', icon: FileText },
 ];
 
-const initialTab = (): TabId => {
+const parseHashTab = (): TabId => {
   const hash = window.location.hash.replace('#', '');
+  if (hash === 'voting') return 'deliberation';
   return TABS.some((t) => t.id === hash) ? (hash as TabId) : 'overview';
 };
 
@@ -31,10 +31,23 @@ export function App() {
   const [data, setData] = useState<PipelineResult | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [running, setRunning] = useState<boolean>(false);
-  const [activeTab, setActiveTab] = useState<TabId>(initialTab);
+  const [activeTab, setActiveTab] = useState<TabId>(parseHashTab);
   const [activeStage, setActiveStage] = useState<number>(6);
   const [isIpsOpen, setIsIpsOpen] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
+
+  const navigateTab = useCallback((nextTab: TabId) => {
+    setActiveTab(nextTab);
+    if (window.location.hash !== `#${nextTab}`) {
+      window.history.replaceState(null, '', `#${nextTab}`);
+    }
+  }, []);
+
+  useEffect(() => {
+    const onHashChange = () => setActiveTab(parseHashTab());
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   const fetchLatestRun = async (targetMode: 'nps' | 'paper' = mode) => {
     try {
@@ -84,11 +97,11 @@ export function App() {
   const handleStageSelect = (stageId: number) => {
     setActiveStage(stageId);
     if (stageId === 1 || stageId === 2 || stageId === 3) {
-      setActiveTab('cma');
+      navigateTab('cma');
     } else if (stageId === 4 || stageId === 5) {
-      setActiveTab('voting');
+      navigateTab('deliberation');
     } else {
-      setActiveTab('overview');
+      navigateTab('overview');
     }
   };
 
@@ -106,13 +119,7 @@ export function App() {
         governance={data?.governance}
       />
 
-      <PipelineVisualizer
-        data={data}
-        activeStage={activeStage}
-        onSelectStage={handleStageSelect}
-      />
-
-      {/* 언더라인 에디토리얼 네비게이션 탭 */}
+      {/* 단일 메인 내비게이션 탭 */}
       <nav className="bg-white border-b border-slate-200 no-print">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-1 overflow-x-auto">
           {TABS.map(({ id, label, icon: Icon }) => {
@@ -121,10 +128,7 @@ export function App() {
               <button
                 key={id}
                 type="button"
-                onClick={() => {
-                  setActiveTab(id);
-                  window.history.replaceState(null, '', `#${id}`);
-                }}
+                onClick={() => navigateTab(id)}
                 className={`flex items-center gap-1.5 px-3.5 py-3 text-xs font-semibold border-b-2 transition whitespace-nowrap ${
                   active
                     ? 'border-[#051C2C] text-[#051C2C]'
@@ -170,21 +174,28 @@ export function App() {
           <div className="flex flex-col items-center justify-center py-24 text-slate-500 space-y-3">
             <RefreshCw className="h-6 w-6 text-[#051C2C] animate-spin" />
             <div className="text-sm font-semibold text-slate-800">자율 SAA 파이프라인 불러오는 중...</div>
-            <p className="text-xs text-slate-500">18개 자산 CMA · OAS 공분산 · 21개 모델 최적화 · 동적 보르다 투표</p>
+            <p className="text-xs text-slate-500">CMA 기대수익 · OAS 공분산 · 포트폴리오 최적화 · 동적 보르다 투표</p>
           </div>
         ) : data ? (
           <div>
-            {activeTab === 'overview' && <OverviewTab data={data} />}
+            {activeTab === 'overview' && (
+              <OverviewTab data={data} activeStage={activeStage} onSelectStage={handleStageSelect} />
+            )}
             {activeTab === 'cma' && <CmaTab data={data} />}
-            {activeTab === 'voting' && <VotingTab data={data} />}
+            {activeTab === 'deliberation' && <VotingTab data={data} />}
             {activeTab === 'backtest' && <BacktestTab data={data} />}
             {activeTab === 'memo' && <BoardMemoTab data={data} />}
           </div>
         ) : null}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white py-4 text-center text-[11px] text-slate-500 no-print">
-        The Self-Driving Portfolio · Institutional Multi-Agent SAA Co-Pilot · Andrew Ang, Nazym Azimbayev, Andrey Kim (2026)
+      <footer className="border-t border-slate-200 bg-white py-4 px-4 text-center text-[11px] text-slate-500 space-y-1 no-print">
+        <div>
+          The Self-Driving Portfolio · 기관용 SAA 의사결정 지원 시스템 (AI Co-Pilot) · Base Paper: Andrew Ang, Nazym Azimbayev, Andrey Kim (2026)
+        </div>
+        <div className="text-slate-400">
+          데이터 기준: Yahoo Finance 월간 수정 총수익률 (2013-07 ~ 2026-09) 및 원/달러 환율(KRW=X) · 과거 성과는 미래 수익을 보장하지 않습니다.
+        </div>
       </footer>
 
       {data && (

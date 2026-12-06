@@ -27,19 +27,27 @@ class StrategyReviewEngine:
             inter_candidates = [k for k in keys if cro_reports[k]["category"] != rev_cat]
             inter_target = inter_candidates[(i + 2) % len(inter_candidates)] if inter_candidates else keys[(i + 2) % n]
 
+            intra_rep = cro_reports[intra_target]
+            inter_rep = cro_reports[inter_target]
             peer_reviews.append({
                 "reviewer": cro_reports[reviewer_key]["name"],
                 "reviewer_cat": rev_cat,
-                "target": cro_reports[intra_target]["name"],
+                "target": intra_rep["name"],
                 "review_type": "동일 패밀리 내부 심사 (Intra)",
-                "comment": f"{rev_cat} 패밀리 관점에서 검토: 수식 최적화 구조는 견고하나, 꼬리위험(Tail) 공분산 급변 시 민감도를 주시할 필요가 있습니다."
+                "comment": (
+                    f"유효 자산수 {intra_rep['effective_n']}개·샤프 {intra_rep['sharpe_ratio']} 수준으로 수리 구조는 견고하나, "
+                    f"추적오차 {intra_rep['tracking_error']}%·예상 MDD {intra_rep['estimated_mdd']}% 구간의 공분산 급변 민감도를 점검해야 합니다."
+                )
             })
             peer_reviews.append({
                 "reviewer": cro_reports[reviewer_key]["name"],
                 "reviewer_cat": rev_cat,
-                "target": cro_reports[inter_target]["name"],
+                "target": inter_rep["name"],
                 "review_type": "이종 패밀리 간 교차 심사 (Inter)",
-                "comment": f"{rev_cat} 패밀리 관점에서 기본 가정에 이의 제기: 거시 국면 전환기 상관관계 동조화 위험에 대한 분산 효익이 과대평가되었을 가능성이 있습니다."
+                "comment": (
+                    f"{rev_cat} 관점 교차 검토: 기대수익 {inter_rep['expected_return']}%·변동성 {inter_rep['volatility']}% 달성 대비 "
+                    f"주식 비중({inter_rep['exposures']['equity']}%)의 거시 국면 전환 시 동조화 리스크를 보완할 필요가 있습니다."
+                )
             })
 
         # 동적 수정 보르다 카운트(Modified Borda Count) 투표:

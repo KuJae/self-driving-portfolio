@@ -140,10 +140,15 @@ def run_backtest(
 
     bench = {a["id"]: a.get("bench_weight", 0.0) for a in asset_classes}
     bench_label = "국민연금 기준포트폴리오 (65/35)" if mode == "nps" else "60/40 벤치마크"
+    # market_cap 후보가 벤치마크와 완전히 동일한 비중을 가지므로 백테스트 표 중복 행 제거
     portfolios = [
         ("final", "최종 SAA (CIO 앙상블)", "최종안", result["ensemble_step"]["final_portfolio"]["weights"]),
         ("benchmark", bench_label, "벤치마크", bench),
-    ] + [(k, rep["name"], rep["category"], rep["weights"]) for k, rep in result["cro_reports"].items()]
+    ] + [
+        (k, rep["name"], rep["category"], rep["weights"])
+        for k, rep in result["cro_reports"].items()
+        if k != "market_cap"
+    ]
 
     series, rows, vectors = {}, [], {}
     for key, name, category, weights in portfolios:

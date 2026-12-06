@@ -52,23 +52,36 @@ export const CmaTab: React.FC<CmaTabProps> = ({ data }) => {
               </div>
             </div>
 
-            <div className="space-y-2">
+            <div className="space-y-2.5">
+              <div className="flex justify-between text-[10px] text-slate-400 font-mono px-0.5">
+                <span>-1.0 (둔화/완화)</span>
+                <span>0.0</span>
+                <span>+1.0 (과열/긴축)</span>
+              </div>
               {dims.map((d) => {
-                const pct = Math.min(100, Math.abs(d.val) * 100);
+                const halfPct = Math.min(50, Math.abs(d.val) * 50);
                 const pos = d.val >= 0;
                 return (
                   <div key={d.label} className="text-[11px]">
-                    <div className="flex justify-between text-slate-600 mb-0.5">
+                    <div className="flex justify-between text-slate-600 mb-1">
                       <span>{d.label}</span>
                       <span className={`font-mono font-bold tabular-nums ${pos ? 'text-blue-700' : 'text-rose-700'}`}>
                         {d.val > 0 ? `+${d.val.toFixed(2)}` : d.val.toFixed(2)}
                       </span>
                     </div>
-                    <div className="h-1.5 bg-slate-100 rounded-full overflow-hidden">
-                      <div
-                        className={`h-full rounded-full ${pos ? 'bg-blue-600' : 'bg-rose-500'}`}
-                        style={{ width: `${pct}%` }}
-                      />
+                    <div className="relative h-2 bg-slate-100 rounded-full overflow-hidden">
+                      <div className="absolute left-1/2 top-0 bottom-0 w-px bg-slate-300 z-10" />
+                      {pos ? (
+                        <div
+                          className="absolute top-0 bottom-0 bg-blue-600 rounded-r-full"
+                          style={{ left: '50%', width: `${halfPct}%` }}
+                        />
+                      ) : (
+                        <div
+                          className="absolute top-0 bottom-0 bg-rose-600 rounded-l-full"
+                          style={{ left: `${50 - halfPct}%`, width: `${halfPct}%` }}
+                        />
+                      )}
                     </div>
                   </div>
                 );
@@ -150,8 +163,22 @@ export const CmaTab: React.FC<CmaTabProps> = ({ data }) => {
             <div key={asset.asset_id} className="p-3.5 rounded-md bg-slate-50 border border-slate-200 text-xs">
               <div className="flex items-center justify-between mb-1.5">
                 <span className="font-bold text-slate-900">{asset.asset_name}</span>
-                <span className="font-mono font-semibold text-blue-700 tabular-nums">
-                  최종 {asset.expected_return_pct}% ({asset.delta_vs_auto_blend < 0 ? `${asset.delta_vs_auto_blend}%p 할인` : '중립'})
+                <span
+                  className={`font-mono font-semibold tabular-nums whitespace-nowrap ${
+                    asset.delta_vs_auto_blend < 0
+                      ? 'text-rose-700'
+                      : asset.delta_vs_auto_blend > 0
+                        ? 'text-emerald-700'
+                        : 'text-slate-600'
+                  }`}
+                >
+                  최종 {asset.expected_return_pct}% (
+                  {asset.delta_vs_auto_blend < 0
+                    ? `${asset.delta_vs_auto_blend}%p 할인`
+                    : asset.delta_vs_auto_blend > 0
+                      ? `+${asset.delta_vs_auto_blend}%p 상향`
+                      : '중립'}
+                  )
                 </span>
               </div>
               <p className="text-slate-600 text-[11px] leading-relaxed">{asset.rationale}</p>

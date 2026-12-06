@@ -20,6 +20,9 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
   const adv = review.rankings.find((r) => r.method_key === 'adversarial_diversifier');
   const scaledCount = review.rankings.filter((r) => r.vol_scaled).length;
   const compliantCount = review.rankings.filter((r) => r.is_compliant).length;
+  const totalModels = review.rankings.length;
+  const isNps = (data.mode || data.ips.mode) === 'nps';
+  const topHighlightCutoff = isNps ? 3 : 5;
 
   return (
     <div className="space-y-6">
@@ -33,7 +36,7 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
           <div className="text-sm font-bold text-slate-900">{top1?.name ?? '-'}</div>
           <p className="text-xs text-slate-600 mt-1 leading-relaxed tabular-nums">
             동료 투표 <strong className="text-emerald-700">+{top1?.vote}표</strong> · 종합 점수{' '}
-            <strong className="text-slate-900">{top1?.composite_score.toFixed(3)}</strong>. 21개 에이전트가 소속 학파 가정과 거시 국면을 기준으로 실시간 채점한 결과입니다.
+            <strong className="text-slate-900">{top1?.composite_score.toFixed(3)}</strong>. {totalModels}개 핵심 모델 에이전트가 소속 학파 가정과 거시 국면을 기준으로 실시간 채점한 결과입니다.
           </p>
         </div>
 
@@ -87,11 +90,12 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
               전략 심의: 동적 수정 보르다 카운트(Modified Borda Count) 투표 결과 (Exhibit 9)
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              종합 점수 = 55% 동료 에이전트 동적 보르다 투표(Top-5 +5~+1점, Bottom-1 -2점) + 45% CRO 정량 지표 점수
+              종합 점수 = 55% 동료 에이전트 동적 보르다 투표(
+              {isNps ? 'Top-3 +3~+1점, Bottom-1 -1점' : 'Top-5 +5~+1점, Bottom-1 -2점'}) + 45% CRO 정량 지표 점수
             </p>
           </div>
 
-          <div className="flex items-center gap-1 overflow-x-auto">
+          <div className="flex flex-wrap items-center gap-1">
             {['전체', '휴리스틱', '수익률최적화', '위험구조화', '비전통적'].map((filter) => (
               <button
                 key={filter}
@@ -132,13 +136,13 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredRankings.map((item) => {
-                const isTop5 = item.rank <= 5;
+                const isTop = item.rank <= topHighlightCutoff;
                 const isBottom = item.vote < 0;
                 return (
                   <tr
                     key={item.method_key}
                     className={`hover:bg-slate-50 transition ${
-                      isTop5 ? 'bg-blue-50/40' : isBottom ? 'bg-rose-50/40' : ''
+                      isTop ? 'bg-blue-50/40' : isBottom ? 'bg-rose-50/40' : ''
                     }`}
                   >
                     <td className="py-2.5 px-3 text-center font-mono tabular-nums">
@@ -155,11 +159,11 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
                       </span>
                     </td>
                     <td className="py-2.5 px-3 font-semibold text-slate-900">
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
                         <span>{item.name}</span>
-                        {isTop5 && (
-                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold">
-                            Top 5
+                        {isTop && (
+                          <span className="text-[10px] px-1.5 py-0.5 rounded bg-blue-100 text-blue-800 font-semibold whitespace-nowrap">
+                            Top {topHighlightCutoff}
                           </span>
                         )}
                       </div>
@@ -184,7 +188,7 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
                     <td className="py-2.5 px-2 text-right font-mono text-slate-700 tabular-nums">
                       <span>{item.volatility.toFixed(1)}%</span>
                       {item.vol_scaled && item.raw_volatility !== undefined && (
-                        <span className="block text-[10px] text-blue-600">
+                        <span className="block text-[10px] text-blue-600 whitespace-nowrap">
                           원시 {item.raw_volatility.toFixed(1)}%→매칭
                         </span>
                       )}
@@ -248,7 +252,8 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
             </h3>
             <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
               위험회피계수 δ={data.pc_step.black_litterman_assumptions.delta} · 스케일링 τ=
-              {data.pc_step.black_litterman_assumptions.tau} · 사전 균형(60/40)과 에이전트 전망(Q)의 베이지안 사후 결합 결과
+              {data.pc_step.black_litterman_assumptions.tau} ·{' '}
+              {isNps ? '국민연금 기준포트폴리오(65/35)' : '시장 균형(60/40)'}과 에이전트 전망(Q)의 베이지안 사후 결합 결과
             </p>
           </div>
           <div className="overflow-x-auto max-h-80 overflow-y-auto">

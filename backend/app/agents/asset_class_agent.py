@@ -123,9 +123,12 @@ class AssetClassManager:
             elif aid == "kr_equity":
                 judge_val = round(auto_blend + 0.3, 2)
                 rationale = "국내주식(KOSPI 200)은 CAPE 11.2배의 저평가 구간(코리아 디스카운트)에 있어 밸류에이션 안전마진을 반영해 +0.3%p 소폭 상향 조정했습니다."
-            elif aid in ["intl_dev", "emg_mkts"]:
+            elif aid == "intl_dev":
                 judge_val = round(auto_blend - 0.2, 2)
-                rationale = "매력적인 장기 밸류에이션(CAPE 13~15배)이 통화 및 지정학적 리스크를 충분히 상쇄하므로 경미한 -0.2%p 조정에 그쳤습니다."
+                rationale = "선진국 주식(EAFE, CAPE 15.2배)은 미국 대비 밸류에이션 매력이 높으나, 유럽·일본 경기 둔화 및 통화 변동성을 감안해 -0.2%p 보수적 할인을 적용했습니다."
+            elif aid == "emg_mkts":
+                judge_val = round(auto_blend - 0.3, 2)
+                rationale = "신흥국 주식(EM, CAPE 13.1배)은 절대 저평가 구간이나, 지정학적 리스크와 달러 강세 압력에 따른 자금 유출 가능성을 반영해 -0.3%p 할인을 적용했습니다."
             elif aid == "reits":
                 judge_val = round(auto_blend - 0.2, 2)
                 rationale = "부동산 배당 수익률 스프레드가 인플레이션 헤지 완충 역할을 수행할 수 있어 기본 블렌드와 유사하게 승인했습니다."

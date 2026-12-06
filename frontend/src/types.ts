@@ -115,9 +115,32 @@ export interface FinalPortfolio {
   };
 }
 
+export interface CROReportItem {
+  method_key: string;
+  name: string;
+  category: string;
+  expected_return: number;
+  volatility: number;
+  raw_volatility?: number;
+  vol_scaled?: boolean;
+  sharpe_ratio: number;
+  tracking_error: number;
+  estimated_mdd: number;
+  effective_n: number;
+  is_compliant: boolean;
+  violations: string[];
+  exposures: {
+    equity: number;
+    fixed_income: number;
+    real_assets: number;
+    cash: number;
+  };
+}
+
 export interface PipelineResult {
   mode?: 'nps' | 'paper';
   ips: IPSConfig;
+  cro_reports?: Record<string, CROReportItem>;
   macro_step: MacroStep;
   cma_step: {
     cmas: Record<string, CMAAsset>;
