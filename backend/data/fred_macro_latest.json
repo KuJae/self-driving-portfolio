@@ -1,6 +1,6 @@
 {
   "source": "Federal Reserve Economic Data (FRED, St. Louis Fed)",
-  "fetched_at": "2026-12-06",
+  "fetched_at": "2026-12-07",
   "indicators": {
     "gdp_growth": {
       "series_id": "A191RL1Q225SBEA",
@@ -12,7 +12,7 @@
     },
     "unemployment": {
       "series_id": "UNRATE",
-      "label": "미국 실업률 (12M 변화)",
+      "label": "미국 실업률",
       "value": 4.0,
       "delta_12m": -0.5,
       "unit": "%",

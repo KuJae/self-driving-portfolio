@@ -79,7 +79,7 @@ def main() -> None:
             },
             "unemployment": {
                 "series_id": "UNRATE",
-                "label": "미국 실업률 (12M 변화)",
+                "label": "미국 실업률",
                 "value": round(latest_unrate, 2),
                 "delta_12m": round(unrate_chg, 2),
                 "unit": "%",

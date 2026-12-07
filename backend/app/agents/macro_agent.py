@@ -10,6 +10,14 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 
 FRED_JSON_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "fred_macro_latest.json"
+KR_JSON_PATH = Path(__file__).resolve().parent.parent.parent / "data" / "kr_macro_latest.json"
+
+
+def load_kr_snapshot() -> Optional[Dict[str, Any]]:
+    """한국은행 ECOS에서 받은 최신 한국 거시지표 (scripts/fetch_kr_macro.py가 생성)."""
+    if KR_JSON_PATH.exists():
+        return json.loads(KR_JSON_PATH.read_text(encoding="utf-8"))
+    return None
 
 
 def load_fred_snapshot() -> Dict[str, Any]:
@@ -30,14 +38,23 @@ def load_fred_snapshot() -> Dict[str, Any]:
 
 
 def build_kr_macro_indicators(scenario_id: str, us_fed_rate: float) -> Dict[str, Dict[str, Any]]:
-    """국민연금(NPS) 모드용 한국 거시경제 지표 (시나리오 연동)."""
+    """국민연금(NPS) 모드용 한국 거시경제 지표 (실데이터: ECOS JSON, 스트레스 시나리오: 프리셋)."""
     presets = {
-        "fred_live":   {"bok": 2.75, "kr_cpi": 2.10, "krw_usd": 1385.0, "kr_gdp": 2.1, "as_of": "2026-09"},
+        # ECOS JSON이 없을 때만 쓰는 대체값
+        "fred_live":   {"bok": 3.25, "kr_cpi": 2.70, "krw_usd": 1315.0, "kr_gdp": 2.1, "as_of": "대체값"},
         "stagflation": {"bok": 3.25, "kr_cpi": 3.60, "krw_usd": 1465.0, "kr_gdp": 1.1, "as_of": "스트레스"},
         "recession":   {"bok": 1.75, "kr_cpi": 1.20, "krw_usd": 1490.0, "kr_gdp": 0.2, "as_of": "스트레스"},
         "expansion":   {"bok": 2.50, "kr_cpi": 2.00, "krw_usd": 1310.0, "kr_gdp": 2.8, "as_of": "스트레스"},
     }
-    p = presets.get(scenario_id, presets["fred_live"])
+    p = dict(presets.get(scenario_id, presets["fred_live"]))
+    as_of = {"bok": p["as_of"], "kr_cpi": p["as_of"], "krw_usd": p["as_of"]}
+    if scenario_id == "fred_live":
+        snap = load_kr_snapshot()
+        if snap:
+            ind = snap["indicators"]
+            p["bok"], as_of["bok"] = float(ind["BOK_RATE"]["value"]), ind["BOK_RATE"]["as_of"]
+            p["kr_cpi"], as_of["kr_cpi"] = float(ind["KR_CPI"]["value"]), ind["KR_CPI"]["as_of"]
+            p["krw_usd"], as_of["krw_usd"] = float(ind["KRW_USD"]["value"]), ind["KRW_USD"]["as_of"]
     spread = round(p["bok"] - us_fed_rate, 2)
     return {
         "BOK_RATE": {
@@ -45,7 +62,7 @@ def build_kr_macro_indicators(scenario_id: str, us_fed_rate: float) -> Dict[str,
             "label": "한국은행 기준금리 (BOK)",
             "value": p["bok"],
             "unit": "%",
-            "as_of": p["as_of"],
+            "as_of": as_of["bok"],
             "score": round((p["bok"] - 2.5) / 1.5, 2),
         },
         "KR_CPI": {
@@ -53,7 +70,7 @@ def build_kr_macro_indicators(scenario_id: str, us_fed_rate: float) -> Dict[str,
             "label": "한국 소비자물가 (CPI YoY)",
             "value": p["kr_cpi"],
             "unit": "%",
-            "as_of": p["as_of"],
+            "as_of": as_of["kr_cpi"],
             "score": round((p["kr_cpi"] - 2.0) / 2.0, 2),
         },
         "KRW_USD": {
@@ -61,7 +78,7 @@ def build_kr_macro_indicators(scenario_id: str, us_fed_rate: float) -> Dict[str,
             "label": "원/달러 환율 (KRW/USD)",
             "value": p["krw_usd"],
             "unit": "원",
-            "as_of": p["as_of"],
+            "as_of": as_of["krw_usd"],
             "score": round((1350.0 - p["krw_usd"]) / 200.0, 2),
         },
         "KR_US_SPREAD": {
@@ -69,7 +86,7 @@ def build_kr_macro_indicators(scenario_id: str, us_fed_rate: float) -> Dict[str,
             "label": "한미 기준금리차 (KR-US)",
             "value": spread,
             "unit": "%p",
-            "as_of": p["as_of"],
+            "as_of": as_of["bok"],
             "score": round(spread / 2.0, 2),
         },
     }
@@ -91,7 +108,7 @@ class MacroAgent:
                 if k in custom_inputs:
                     inputs[k] = float(custom_inputs[k])
 
-        us_fed = float(snap.get("indicators", {}).get("FEDFUNDS", {}).get("value", 3.88))
+        us_fed = float(snap.get("indicators", {}).get("fed_funds", {}).get("value", 3.88))
         if scenario_id == "stagflation":
             us_fed = 4.75
         elif scenario_id == "recession":
@@ -186,8 +203,11 @@ class MacroAgent:
             f"향후 12개월 경기침체 확률은 {int(recession_prob*100)}%입니다.{kr_note}"
         )
 
+        kr_snap = load_kr_snapshot() if (is_nps and scenario_id == "fred_live") else None
         return {
             "agent": "macro-agent",
+            "kr_source": kr_snap.get("source") if kr_snap else ("스트레스 시나리오 프리셋" if is_nps else ""),
+            "kr_fetched_at": kr_snap.get("fetched_at") if kr_snap else "",
             "scenario_id": scenario_id,
             "fred_source": snap.get("source", "FRED"),
             "fred_fetched_at": snap.get("fetched_at", ""),

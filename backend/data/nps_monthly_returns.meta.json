@@ -1,7 +1,7 @@
 {
   "source": "Yahoo Finance (글로벌 18 ETF + 국내 ETF 3종 + USD/KRW 환율)",
   "method": "yfinance 월간 수정 총수익률 + KRW=X 일봉 정제(500~3000원 필터) 월말 종가 변화율",
-  "fetched_at": "2026-12-06",
+  "fetched_at": "2026-12-07",
   "domestic_tickers": [
     "069500.KS",
     "114260.KS",
@@ -10,7 +10,7 @@
   "fx_ticker": "KRW=X",
   "total_etfs": 21,
   "first_month": "2013-07",
-  "last_month": "2026-09",
-  "months": 159,
+  "last_month": "2026-11",
+  "months": 161,
   "missing_values": 0
 }

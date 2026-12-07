@@ -1,7 +1,7 @@
 {
   "source": "Yahoo Finance",
   "method": "yfinance download(interval='1mo', auto_adjust=True) — 배당·분할 반영 수정주가 월말 종가의 월간 변화율",
-  "fetched_at": "2026-10-13",
+  "fetched_at": "2026-12-07",
   "tickers": [
     "SPY",
     "VUG",
@@ -23,5 +23,5 @@
     "BIL"
   ],
   "first_month": "2013-07",
-  "last_month": "2026-09"
+  "last_month": "2026-11"
 }
