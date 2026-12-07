@@ -109,6 +109,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
   const targetNominal = data.ips.cpi_estimate + data.ips.target_real_return;
   const riskyWeight = exp.equity + exp.real_assets;
   const approved = data.governance?.status !== 'escalated';
+  const sampleMonths = data.covariance_step?.sample_months ?? 161;
 
   return (
     <div className="space-y-5">
@@ -119,7 +120,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
       <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
         <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-slate-200">
           <div className="p-4">
-            <div className="text-[11px] font-medium text-slate-500">예상 명목수익률 (10년 CMA)</div>
+            <div className="text-[11px] font-medium text-slate-500 inline-flex items-center">
+              <span>예상 명목수익률 (10년 CMA)</span>
+              <InfoTooltip text={`실질수익률은 IPS의 장기 물가 가정(${data.ips.cpi_estimate}%)을 뺀 값입니다. 최신 국내 CPI는 '거시 국면 · CMA' 탭에서 확인할 수 있습니다.`} />
+            </div>
             <div className="text-2xl font-bold text-[#0F172A] tabular-nums mt-1">{fp.expected_return_pct.toFixed(2)}%</div>
             <div className={`text-[11px] mt-1 tabular-nums ${fp.expected_return_pct >= targetNominal ? 'text-emerald-700 font-medium' : 'text-slate-500'}`}>
               실질 +{realReturn.toFixed(2)}% · IPS 목표 {targetNominal.toFixed(1)}%
@@ -135,7 +139,10 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
           </div>
 
           <div className="p-4">
-            <div className="text-[11px] font-medium text-slate-500">샤프 지수 (Sharpe Ratio)</div>
+            <div className="text-[11px] font-medium text-slate-500 inline-flex items-center">
+              <span>샤프 지수 (Sharpe Ratio)</span>
+              <InfoTooltip text={`사전(Ex-ante) 샤프 = (기대수익률 − 무위험수익률 ${fp.risk_free_pct ?? (isNps ? 3.2 : 3.7)}%) ÷ 사전 변동성. 실현 샤프는 '실데이터 백테스트' 탭에 있습니다.`} />
+            </div>
             <div className="text-2xl font-bold text-blue-700 tabular-nums mt-1">{fp.sharpe_ratio.toFixed(3)}</div>
             <div className={`text-[11px] font-medium mt-1 tabular-nums ${fp.sharpe_ratio >= comp.bench_sharpe ? 'text-emerald-700' : 'text-slate-500'}`}>
               {bmShort} ({comp.bench_sharpe.toFixed(3)}) 대비 {fp.sharpe_ratio >= comp.bench_sharpe ? '우위' : '하회'}
@@ -145,11 +152,17 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
           <div className="p-4">
             <div className="text-[11px] font-medium text-slate-500 inline-flex items-center">
               <span>예상 최대낙폭 (MDD)</span>
-              <InfoTooltip text="사전 변동성(σ) 기반으로 추정한 위기 시 전고점 대비 최대 손실 폭입니다. IPS 한도는 -25% 이내입니다." />
+              <InfoTooltip text={`사전 변동성(σ)으로 추정한 위기 시 최대 손실 폭입니다 (${fp.mdd_rule ?? '-2.2σ 정규분포 근사'}). IPS 한도는 ${data.ips.max_drawdown_limit}% 이내입니다.`} />
             </div>
             <div className="text-2xl font-bold text-rose-700 tabular-nums mt-1">{fp.max_drawdown_est_pct.toFixed(2)}%</div>
-            <div className="text-[11px] text-emerald-700 font-medium mt-1 tabular-nums">
-              {bmShort} ({comp.bench_mdd_est_pct}%) 대비 방어
+            <div
+              className={`text-[11px] font-medium mt-1 tabular-nums ${
+                fp.max_drawdown_est_pct >= comp.bench_mdd_est_pct ? 'text-emerald-700' : 'text-slate-500'
+              }`}
+            >
+              {bmShort} ({comp.bench_mdd_est_pct.toFixed(2)}%) 대비{' '}
+              {Math.abs(fp.max_drawdown_est_pct - comp.bench_mdd_est_pct).toFixed(1)}%p{' '}
+              {fp.max_drawdown_est_pct >= comp.bench_mdd_est_pct ? '얕음' : '깊음'}
             </div>
           </div>
         </div>
@@ -168,20 +181,23 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
 
             <div className="flex items-center gap-1.5">
               <span className="text-slate-500 inline-flex items-center">
-                유효 자산수(Meucci N)
-                <InfoTooltip text="정보 엔트로피 기반 실질 분산 자산 개수입니다. 숫자가 클수록 특정 ETF 쏠림 없이 고르게 분산됨을 뜻합니다." />
+                유효 자산수 (비중 기준)
+                <InfoTooltip text="비중 기준 = exp(−Σ w·ln w): 비중이 몇 개 자산에 고르게 퍼져 있는지. 위험기여 기준 = 같은 식을 위험기여도에 적용: 실제 위험이 몇 개 자산에서 나오는지. 위험기여 기준이 작을수록 소수 자산(예: 국내주식)에 위험이 몰려 있다는 뜻입니다." />
               </span>
               <strong className="font-mono text-[#0F172A] tabular-nums">{fp.effective_n}개</strong>
               <span className="text-[11px] text-slate-400 tabular-nums">(/ {fp.asset_breakdown.length}개)</span>
+              {fp.effective_n_risk !== undefined && (
+                <span className="text-[11px] text-slate-500 tabular-nums">
+                  · 위험기여 기준 <strong className="font-mono text-[#0F172A]">{fp.effective_n_risk}개</strong>
+                </span>
+              )}
             </div>
 
             {isNps && (
               <div className="flex items-center gap-1.5">
                 <span className="text-slate-500">전략적 환헤지</span>
                 <strong className="font-mono text-indigo-700 tabular-nums">{data.ips.fx_hedge_ratio ?? 50}%</strong>
-                <span className="text-[11px] text-slate-400 tabular-nums">
-                  (대체 [{data.ips.alt_min ?? 0}~{data.ips.alt_max ?? 25}%])
-                </span>
+                <span className="text-[11px] text-slate-400">(해외 USD 자산 기준)</span>
               </div>
             )}
           </div>
@@ -192,9 +208,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
             ) : (
               <ShieldAlert className="h-3.5 w-3.5 text-rose-600" />
             )}
-            <span className="text-slate-500">IPS 적격:</span>
-            <strong className={`font-mono tabular-nums ${approved ? 'text-emerald-700' : 'text-rose-700'}`}>
-              {data.governance?.eligible_count ?? '-'}/{data.governance?.candidate_count ?? '-'}개 통과
+            <span className="text-slate-500">후보 모델 IPS 적격:</span>
+            <strong className="font-mono tabular-nums text-[#0F172A]">
+              {data.governance?.eligible_count ?? '-'}/{data.governance?.candidate_count ?? '-'}개
+            </strong>
+            <span className="text-slate-300">·</span>
+            <span className="text-slate-500">최종안 IPS:</span>
+            <strong className={`tabular-nums ${data.governance?.final_check?.is_compliant !== false ? 'text-emerald-700' : 'text-rose-700'}`}>
+              {data.governance?.final_check?.is_compliant !== false ? '전 항목 충족' : '위반'}
             </strong>
           </div>
         </div>
@@ -462,7 +483,7 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
                 Meta-Agent 사후 보정 로그 & 실행 이력 (Run History · {runHistory.length}건)
               </h3>
               <p className="text-[11px] text-slate-500">
-                13년 실제 실현수익률 vs 현재 CMA 기대수익률 편차 분석 및 시나리오·IPS 변경 실행 감사 로그
+                과거 {sampleMonths}개월 실현수익률 vs 현재 CMA 기대수익률 편차 분석 및 시나리오·IPS 변경 실행 감사 로그
               </p>
             </div>
           </div>
@@ -474,14 +495,14 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
             {data.meta_calibration && data.meta_calibration.length > 0 && (
               <div>
                 <h4 className="text-xs font-bold text-slate-800 mb-2">
-                  과거 159개월 실현 연평균 수익률 vs 현재 10년 CMA 예측 보정 편차 (상위 8개 자산)
+                  과거 {sampleMonths}개월 실현 연평균 수익률 vs 현재 10년 CMA 예측 보정 편차 (상위 8개 자산)
                 </h4>
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
                       <tr>
                         <th className="py-2 px-3">자산군</th>
-                        <th className="py-2 px-2.5 text-right">과거 13년 실현</th>
+                        <th className="py-2 px-2.5 text-right">과거 {sampleMonths}개월 실현</th>
                         <th className="py-2 px-2.5 text-right">현재 CMA 전망</th>
                         <th className="py-2 px-2.5 text-right">보정 편차</th>
                         <th className="py-2 px-3">Meta-Agent 해석</th>

@@ -37,6 +37,8 @@ export interface MacroStep {
   fred_fetched_at?: string;
   fred_indicators?: Record<string, FredIndicatorItem>;
   kr_indicators?: Record<string, FredIndicatorItem>;
+  kr_source?: string;
+  kr_fetched_at?: string;
   regime: string;
   regime_slug: string;
   confidence: number;
@@ -127,6 +129,7 @@ export interface EnsembleComparisonItem {
   sharpe_ratio: number;
   tracking_error_pct: number;
   effective_n: number;
+  effective_n_risk?: number;
   max_drawdown_est_pct: number;
   is_selected: boolean;
   rationale: string;
@@ -178,7 +181,10 @@ export interface FinalPortfolio {
   sharpe_ratio: number;
   tracking_error_pct: number;
   effective_n: number;
+  effective_n_risk?: number;
   max_drawdown_est_pct: number;
+  mdd_rule?: string;
+  risk_free_pct?: number;
   category_exposures: {
     equity: number;
     fixed_income: number;
@@ -208,6 +214,7 @@ export interface CROReportItem {
   tracking_error: number;
   estimated_mdd: number;
   effective_n: number;
+  effective_n_risk?: number;
   is_compliant: boolean;
   violations: string[];
   exposures: {
@@ -238,6 +245,10 @@ export interface PipelineResult {
   };
   covariance_step: {
     shrinkage_intensity: number;
+    shrinkage_estimated?: boolean;
+    sample_months?: number;
+    period_start?: string;
+    period_end?: string;
     regime_stress_factor: number;
     fx_hedge_pct?: number;
     cond_number_raw?: number;

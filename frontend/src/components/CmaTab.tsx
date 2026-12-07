@@ -168,8 +168,15 @@ export const CmaTab: React.FC<CmaTabProps> = ({ data, isRunning, onSelectScenari
 
         {isNps && krList.length > 0 && (
           <div className="pt-2 border-t border-slate-100 space-y-2">
-            <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
-              한국 거시 지표 (국민연금 KRW 모드 · 한은 기준금리 · 국내 CPI · 원/달러 · 한미 금리차)
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <div className="text-[10px] font-bold uppercase tracking-wider text-indigo-600">
+                한국 거시 지표 (국민연금 KRW 모드 · 한은 기준금리 · 국내 CPI · 원/달러 · 한미 금리차)
+              </div>
+              {macro.kr_source && (
+                <span className="text-[10px] text-indigo-500/80 font-mono">
+                  출처: {macro.kr_source}{macro.kr_fetched_at ? ` · 수집 ${macro.kr_fetched_at}` : ''}
+                </span>
+              )}
             </div>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
               {krList.map((ind) => (
@@ -384,7 +391,8 @@ export const CmaTab: React.FC<CmaTabProps> = ({ data, isRunning, onSelectScenari
                 <span>Stage 3 · Covariance & Correlation Matrix</span>
               </div>
               <h3 className="text-sm font-bold text-slate-900">
-                자산군 간 상관행렬 히트맵 (Ledoit-Wolf {Math.round(cov.shrinkage_intensity * 100)}% 수축 · 국면 스트레스 {cov.regime_stress_factor.toFixed(2)}x)
+                자산군 간 상관행렬 히트맵 (Ledoit-Wolf 수축 δ*={cov.shrinkage_intensity.toFixed(2)}
+                {cov.shrinkage_estimated ? ' 표본 추정' : ' 기본값'} · 국면 스트레스 {cov.regime_stress_factor.toFixed(2)}x)
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">{cov.narrative}</p>
             </div>
@@ -422,7 +430,9 @@ export const CmaTab: React.FC<CmaTabProps> = ({ data, isRunning, onSelectScenari
               </strong>
             </div>
             <div>
-              <span className="text-slate-500 block text-[11px]">평균 상관계수 (전 → 후)</span>
+              <span className="text-slate-500 block text-[11px]" title="상수상관 타깃으로 수축하므로 평균 상관은 그대로 두고, 평균에서 멀리 떨어진 상관계수만 평균 쪽으로 당깁니다.">
+                평균 상관계수 (전 → 후 · 평균 유지)
+              </span>
               <strong className="font-mono text-slate-900">
                 {cov.avg_corr_raw?.toFixed(3) ?? '-'} → {cov.avg_corr_shrunk?.toFixed(3) ?? '-'}
               </strong>

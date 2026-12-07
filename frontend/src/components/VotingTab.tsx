@@ -47,11 +47,12 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
             <span>타깃 변동성 매칭 (Vol Scaling)</span>
           </div>
           <div className="text-sm font-bold text-slate-900 tabular-nums">
-            {scaledCount}개 저변동성 모델 복원 · 적격 {compliantCount}/{review.rankings.length}
+            {scaledCount}개 저변동성 모델 재조정 · 적격 {compliantCount}/{review.rankings.length}
           </div>
           <p className="text-xs text-slate-600 mt-1 leading-relaxed tabular-nums">
-            위험균형·CVaR 등 저변동성 우수 모델의 원시 비중 구조를 유지하면서 현재 IPS 변동성 밴드(
-            <strong>[{data.ips.volatility_min}~{data.ips.volatility_max}%]</strong>)로 스케일링하여 앙상블 다변화를 복원했습니다.
+            위험균형·CVaR 등 저변동성 모델을 레버리지 없이 IPS 변동성 밴드(
+            <strong>[{data.ips.volatility_min}~{data.ips.volatility_max}%]</strong>)에 들어오도록, 원래 비중과의 추적오차가 가장 작은
+            포트폴리오로 재조정했습니다. 이 과정에서 고변동 자산 비중이 늘어 원래 비중 구조는 달라집니다.
           </p>
         </div>
 
@@ -291,7 +292,7 @@ export const VotingTab: React.FC<VotingTabProps> = ({ data }) => {
               상위 후보안 피어 리뷰 피드백 수정(Revision) 전/후 비교
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              동료 에이전트의 추적오차·집중도 지적을 반영해 상위 후보를 1회 보정(Revision)했을 때의 지표 개선 효과
+              동료 에이전트의 추적오차·집중도 지적을 반영해 상위 후보를 1회 보정(Revision)했을 때의 지표 변화 (개선·악화 모두 표시)
             </p>
           </div>
           <div className="overflow-x-auto">

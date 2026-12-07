@@ -6,6 +6,7 @@ Section 3.6, Section 5.1, Exhibit 7, Exhibit 10, Exhibit 11.
 from typing import Dict, List, Any, Optional
 import numpy as np
 from app.config import IPSConfig, get_asset_classes
+from app.metrics import MDD_SIGMA_MULTIPLIER, estimate_mdd, effective_n_weights, effective_n_risk
 
 
 class CIOAgent:
@@ -102,8 +103,8 @@ class CIOAgent:
             sharpe = (ret - self.rf) / max(vol, 1e-4)
             diff = vec - self.bench_w
             te = float(np.sqrt(np.dot(diff, np.dot(self.cov, diff))))
-            w_c = np.maximum(vec, 1e-8)
-            eff_n = float(np.exp(-np.sum(w_c * np.log(w_c))))
+            eff_n = effective_n_weights(vec)
+            eff_n_r = effective_n_risk(vec, self.cov)
             results.append({
                 "key": s_key,
                 "name": s_name,
@@ -112,7 +113,8 @@ class CIOAgent:
                 "sharpe_ratio": round(sharpe, 3),
                 "tracking_error_pct": round(te * 100, 2),
                 "effective_n": round(eff_n, 2),
-                "max_drawdown_est_pct": round(-vol * 2.1 * 100, 2),
+                "effective_n_risk": round(eff_n_r, 2),
+                "max_drawdown_est_pct": round(estimate_mdd(vol) * 100, 2),
                 "is_selected": is_sel,
                 "rationale": rationale,
             })
@@ -132,9 +134,8 @@ class CIOAgent:
         vol = float(np.sqrt(np.dot(final_weights, np.dot(self.cov, final_weights))))
         sharpe = (ret - self.rf) / max(vol, 1e-4)
 
-        w_clean = np.maximum(final_weights, 1e-8)
-        entropy = -np.sum(w_clean * np.log(w_clean))
-        eff_n = float(np.exp(entropy))
+        eff_n = effective_n_weights(final_weights)
+        eff_n_r = effective_n_risk(final_weights, self.cov)
 
         diff = final_weights - self.bench_w
         te = float(np.sqrt(np.dot(diff, np.dot(self.cov, diff))))
@@ -181,7 +182,10 @@ class CIOAgent:
             "sharpe_ratio": round(sharpe, 3),
             "tracking_error_pct": round(te * 100, 2),
             "effective_n": round(eff_n, 1),
-            "max_drawdown_est_pct": round(-vol * 2.1 * 100, 2),
+            "effective_n_risk": round(eff_n_r, 1),
+            "max_drawdown_est_pct": round(estimate_mdd(vol) * 100, 2),
+            "mdd_rule": f"-{MDD_SIGMA_MULTIPLIER:g}σ 정규분포 근사 (후보·최종안·벤치마크 동일 규칙)",
+            "risk_free_pct": round(self.rf * 100, 2),
             "category_exposures": {
                 "equity": round(eq_sum, 2),
                 "fixed_income": round(fi_sum, 2),
@@ -193,7 +197,7 @@ class CIOAgent:
                 "bench_return_pct": round(bench_ret * 100, 2),
                 "bench_volatility_pct": round(bench_vol * 100, 2),
                 "bench_sharpe": round(bench_sharpe, 3),
-                "bench_mdd_est_pct": round(-bench_vol * 2.3 * 100, 1) if self.ips.mode == "nps" else -34.3,
+                "bench_mdd_est_pct": round(estimate_mdd(bench_vol) * 100, 2),
                 "excess_return_pct": round((ret - bench_ret) * 100, 2),
                 "volatility_reduction_pct": round((bench_vol - vol) * 100, 2),
             },
@@ -207,6 +211,7 @@ class CIOAgent:
         method_weights: Optional[Dict[str, float]] = None,
         governance: Optional[Dict[str, Any]] = None,
         ensemble_comparison: Optional[List[Dict[str, Any]]] = None,
+        backtest_summary: Optional[Dict[str, Any]] = None,
     ) -> str:
         exp = portfolio_res["category_exposures"]
         comp = portfolio_res["benchmark_comparison"]
@@ -229,6 +234,34 @@ class CIOAgent:
         n_models = len(rankings)
         bm_name = comp["benchmark_name"]
         bm_eq = 50.0 if is_nps else 60.0
+
+        # 예상 MDD 비교: 최종안과 벤치마크 모두 같은 -kσ 규칙
+        mdd_gap = portfolio_res["max_drawdown_est_pct"] - comp["bench_mdd_est_pct"]
+        mdd_note = (
+            f"{bm_name} {comp['bench_mdd_est_pct']}% 대비 {abs(mdd_gap):.1f}%p {'얕음' if mdd_gap >= 0 else '깊음'} · "
+            f"-{MDD_SIGMA_MULTIPLIER:g}σ 정규근사 추정치"
+        )
+
+        # 실데이터 백테스트(사후) 요약: 사전 지표와 함께 그대로 공시
+        bt_block = ""
+        bt_period = ""
+        if backtest_summary:
+            f_ = backtest_summary["final"]
+            b_ = backtest_summary["benchmark"]
+            per = backtest_summary["period"]
+            bt_period = f"{per['start']}~{per['end']} {per['months']}개월"
+            verdict = (
+                "기준포트폴리오보다 위험조정수익이 높았습니다"
+                if f_["sharpe_ratio"] > b_["sharpe_ratio"]
+                else "기준포트폴리오보다 수익률·샤프 지수는 낮았고, 최대 낙폭은 "
+                + ("더 얕았습니다" if f_["max_drawdown_pct"] > b_["max_drawdown_pct"] else "더 깊었습니다")
+            )
+            bt_block = f"""
+**실데이터 백테스트 (사후 · {bt_period} · 분기 리밸런싱 · 거래비용 {backtest_summary['cost_bps']:g}bps):**
+* **최종 SAA:** 연평균 {f_['cagr_pct']}% · 변동성 {f_['volatility_pct']}% · 샤프 {f_['sharpe_ratio']} · 최대 낙폭 {f_['max_drawdown_pct']}%
+* **{bm_name}:** 연평균 {b_['cagr_pct']}% · 변동성 {b_['volatility_pct']}% · 샤프 {b_['sharpe_ratio']} · 최대 낙폭 {b_['max_drawdown_pct']}%
+* **해석:** 같은 기간 최종 SAA는 {verdict}. 이 결과는 현재 비중을 과거에 소급 적용한 정적 시뮬레이션이므로 아래 5장의 한계를 함께 보아야 합니다.
+"""
 
         top_names = ", ".join(f"**{r['name']}**({r['vote']:+d}표)" for r in rankings[:3])
 
@@ -332,16 +365,16 @@ class CIOAgent:
 
 * **주식군 (Equity):** **{exp['equity']}%** ({eq_detail} · 허용범위 [{ips.equity_min:g}%, {ips.equity_max:g}%])
 * **채권군 (Fixed Income):** **{exp['fixed_income']}%** ({fi_detail} · 허용범위 [{ips.bond_min:g}%, {ips.bond_max:g}%])
-* **실물·대체자산 (Real Assets):** **{exp['real_assets']}%** (금 {gold:.1f}%·원자재 {commodities:.1f}% 포함 · 비유동성 허용범위 [{ips.alt_min:g}%, {ips.alt_max:g}%])
+* **실물·대체자산 (Real Assets):** **{exp['real_assets']}%** (금 {gold:.1f}%·원자재 {commodities:.1f}% 포함 · 허용범위 [{ips.alt_min:g}%, {ips.alt_max:g}%])
 * **현금 버퍼 (Cash Buffer):** **{exp['cash']}%** (유동성 안전마진 및 리밸런싱 여력 확보)
 
 **주요 성과 및 위험 지표 요약:**
-* **예상 명목 수익률:** {portfolio_res['expected_return_pct']}% (실질 수익률: CPI + {real_ret:.2f}%, IPS 목표 CPI + {ips.target_real_return}% {'달성' if real_ret >= ips.target_real_return else '미달'})
+* **예상 명목 수익률:** {portfolio_res['expected_return_pct']}% (실질 수익률: CPI + {real_ret:.2f}% · IPS 장기 물가 가정 {ips.cpi_estimate:g}% 기준, IPS 목표 CPI + {ips.target_real_return}% {'달성' if real_ret >= ips.target_real_return else '미달'})
 * **사전 연간 변동성:** {portfolio_res['volatility_pct']}% (IPS 허용 밴드 [{ips.volatility_min}%, {ips.volatility_max}%] {'충족' if vol_ok else '이탈'})
-* **예상 최대 낙폭(MDD):** {portfolio_res['max_drawdown_est_pct']}% ({bm_name} {comp['bench_mdd_est_pct']}% 대비 하방 방어력 입증)
+* **예상 최대 낙폭(MDD):** {portfolio_res['max_drawdown_est_pct']}% ({mdd_note})
 * **사전 트래킹 에러(TE):** {portfolio_res['tracking_error_pct']}% (IPS 액티브 리스크 한도 {ips.tracking_error_limit}% {'이내' if te_ok else '초과'})
-* **유효 분산 자산 수(Effective N):** {portfolio_res['effective_n']}개
-
+* **유효 자산 수:** 비중 기준 {portfolio_res['effective_n']}개 · 위험기여 기준 {portfolio_res.get('effective_n_risk', '-')}개 (전체 {len(self.asset_ids)}개 중)
+{bt_block}
 ---
 
 ### 2. 거시 경제 국면 판단 및 CMA 밸류에이션 보정
@@ -366,7 +399,7 @@ class CIOAgent:
 
 ### 5. AI 거버넌스 리스크 공시 (Section 5.1 Governance Disclosures)
 
-* **정적 비중 백테스트의 Lookahead Bias 한계:** 본 시스템의 실데이터 백테스트는 현재 시점(2026년)의 CMA·공분산으로 도출된 목표 비중을 과거 159개월 수익률에 소급 적용한 정적 시뮬레이션이므로, 전진 편향(Lookahead Bias)이 존재하며 미래 실현 수익을 보장하지 않습니다.
+* **정적 비중 백테스트의 Lookahead Bias 한계:** 본 시스템의 실데이터 백테스트는 현재 시점(2026년)의 CMA·공분산으로 도출된 목표 비중을 과거 {bt_period or '전 기간'} 수익률에 소급 적용한 정적 시뮬레이션이므로, 전진 편향(Lookahead Bias)이 존재하며 미래 실현 수익을 보장하지 않습니다.
 * **단일 모델·LLM 편향 위험 및 완화:** 특정 최적화 모형(예: MVO의 극단적 쏠림)이나 단일 거시 해석 편향을 방지하기 위해 4대 패밀리 복수 모델·계열 다양성 제약(최소 3개 계열)·적대적 분산기·역추적오차 앙상블을 다층 적용했습니다.
 * **자동화 과신(Automation Surprise) 방지 절차:** 본 시스템은 SAE J3016 **{ips.autonomy_level.split(' ')[0]}** 단계의 의사결정 지원 도구(Co-Pilot)로 동작하며, 모든 최종 자산배분 실행은 인간 기금운용위원회(또는 이사회)의 심의·의결 및 거부권(Human-in-the-Loop Veto)을 거쳐야 합니다.
 

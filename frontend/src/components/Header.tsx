@@ -107,7 +107,7 @@ export const Header: React.FC<HeaderProps> = ({
                     <ShieldAlert className="h-3.5 w-3.5 text-rose-600 flex-shrink-0" />
                   )}
                   <span className="tabular-nums">
-                    적격 {governance.eligible_count}/{governance.candidate_count}
+                    후보 적격 {governance.eligible_count}/{governance.candidate_count}
                   </span>
                   <ChevronDown className="h-3.5 w-3.5 opacity-60" />
                 </button>

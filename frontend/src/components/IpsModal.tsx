@@ -153,7 +153,7 @@ export const IpsModal: React.FC<IpsModalProps> = ({
           {/* 기금운용지침 기반 자산군별 허용범위 */}
           <div className="pt-2 border-t border-slate-200 space-y-3">
             <div className="text-[11px] font-bold text-[#051C2C] uppercase tracking-wider">
-              기금운용지침 자산군별 허용범위 & 비유동성 제약
+              기금운용지침 자산군별 허용범위
             </div>
 
             <div className="grid grid-cols-2 gap-3">
@@ -214,7 +214,7 @@ export const IpsModal: React.FC<IpsModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-slate-700 font-semibold mb-1">대체·실물 비유동성 상한 (%)</label>
+                <label className="block text-slate-700 font-semibold mb-1">대체·실물 상한 (%)</label>
                 <input
                   type="number"
                   step="1"

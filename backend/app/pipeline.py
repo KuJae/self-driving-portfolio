@@ -4,7 +4,7 @@ Supports dynamic macro scenarios, strategic FX hedge ratio propagation, covarian
 peer-review revisions, multi-ensemble comparison, and Meta-Agent calibration logs.
 """
 
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional
 import numpy as np
 from app.config import IPSConfig, DEFAULT_IPS, get_asset_classes
@@ -16,6 +16,8 @@ from app.agents.cro_agent import CROAgent
 from app.agents.review_voting_agent import StrategyReviewEngine
 from app.agents.cio_agent import CIOAgent
 from app.data_loader import get_market_dataset
+
+KST = timezone(timedelta(hours=9))  # 배포 서버(UTC)에서도 한국 시간으로 기록
 
 
 class SelfDrivingPortfolioPipeline:
@@ -45,7 +47,7 @@ class SelfDrivingPortfolioPipeline:
             asset_ids = [a["id"] for a in self.asset_classes]
         expected_returns = np.array([cma_results[aid]["expected_return"] for aid in asset_ids])
 
-        # Step 3: Covariance Agent (159개월 실데이터 표본 공분산 + 전략적 환헤지 + Ledoit-Wolf 수축 + 국면 스트레스)
+        # Step 3: Covariance Agent (월간 실데이터 표본 공분산 + 전략적 환헤지 + Ledoit-Wolf 수축 + 국면 스트레스)
         cov_result = self.cov_agent.estimate(
             asset_ids,
             macro_result,
@@ -79,16 +81,8 @@ class SelfDrivingPortfolioPipeline:
         final_vec = np.array([portfolio_result["weights"][aid] for aid in asset_ids])
         final_check = cro_agent.evaluate_portfolio("final", "최종 SAA", "최종안", final_vec)
         governance = self._governance(cro_reports, eligible, final_check)
-        board_memo = cio_agent.generate_board_memo(
-            portfolio_result,
-            macro_result,
-            review_result,
-            method_weights,
-            governance,
-            ensemble_comparison=ensemble_comparison,
-        )
 
-        # Meta-Agent 사후 보정 로그 (과거 159개월 실현 연평균 수익률 vs 현재 CMA 기대수익률 편차)
+        # Meta-Agent 사후 보정 로그 (과거 전 기간 실현 연평균 수익률 vs 현재 CMA 기대수익률 편차)
         hist_data = get_market_dataset(asset_ids, mode=self.mode, fx_hedge_pct=self.ips.fx_hedge_ratio)
         calibration_log = []
         for i, aid in enumerate(asset_ids):
@@ -107,7 +101,7 @@ class SelfDrivingPortfolioPipeline:
             })
         calibration_log.sort(key=lambda x: abs(x["calibration_gap_pct"]), reverse=True)
 
-        return {
+        result = {
             "mode": self.mode,
             "ips": self.ips.dict(),
             "macro_step": macro_result,
@@ -117,6 +111,10 @@ class SelfDrivingPortfolioPipeline:
             },
             "covariance_step": {
                 "shrinkage_intensity": cov_result["shrinkage_intensity"],
+                "shrinkage_estimated": cov_result.get("shrinkage_estimated", False),
+                "sample_months": cov_result.get("sample_months"),
+                "period_start": cov_result.get("period_start"),
+                "period_end": cov_result.get("period_end"),
                 "regime_stress_factor": cov_result["regime_stress_factor"],
                 "fx_hedge_pct": cov_result["fx_hedge_pct"],
                 "cond_number_raw": cov_result["cond_number_raw"],
@@ -145,8 +143,39 @@ class SelfDrivingPortfolioPipeline:
             },
             "meta_calibration": calibration_log[:8],
             "governance": governance,
-            "board_memo": board_memo,
-            "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M KST"),
+            "board_memo": "",
+            "timestamp": datetime.now(KST).strftime("%Y-%m-%d %H:%M KST"),
+        }
+
+        # 이사회 보고서: 사전 지표와 함께 실데이터 백테스트(사후) 결과를 그대로 공시
+        backtest_summary = self._backtest_summary(result)
+        result["board_memo"] = cio_agent.generate_board_memo(
+            portfolio_result,
+            macro_result,
+            review_result,
+            method_weights,
+            governance,
+            ensemble_comparison=ensemble_comparison,
+            backtest_summary=backtest_summary,
+        )
+        return result
+
+    @staticmethod
+    def _backtest_summary(result: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """기본 설정(거래비용 10bps, IPS 환헤지 비율)으로 최종안·벤치마크의 실현 성과를 요약합니다."""
+        try:
+            from app.backtest import run_backtest
+            bt = run_backtest(result, cost_bps=10.0, fx_hedge_pct=result["ips"].get("fx_hedge_ratio", 50.0))
+        except Exception:
+            return None
+        rows = {r["key"]: r for r in bt["rows"]}
+        if "final" not in rows or "benchmark" not in rows:
+            return None
+        return {
+            "period": bt["period"],
+            "cost_bps": bt["cost_bps"],
+            "final": rows["final"],
+            "benchmark": rows["benchmark"],
         }
 
     @staticmethod

@@ -7,6 +7,7 @@ Chief Risk Officer (CRO) Agent (한글화).
 from typing import Dict, List, Any
 import numpy as np
 from app.config import IPSConfig, get_asset_classes
+from app.metrics import estimate_mdd, effective_n_weights, effective_n_risk
 
 
 class CROAgent:
@@ -38,11 +39,10 @@ class CROAgent:
 
         var_95 = -(ret - 1.645 * vol)
         cvar_95 = -(ret - 2.063 * vol)
-        est_mdd = -vol * 2.2
+        est_mdd = estimate_mdd(vol)
 
-        w_clean = np.maximum(weights, 1e-8)
-        entropy = -np.sum(w_clean * np.log(w_clean))
-        eff_n = float(np.exp(entropy))
+        eff_n = effective_n_weights(weights)
+        eff_n_risk = effective_n_risk(weights, self.cov)
 
         eq_weight = 0.0
         fi_weight = 0.0
@@ -77,7 +77,7 @@ class CROAgent:
         if (fi_weight * 100) < self.ips.bond_min or (fi_weight * 100) > self.ips.bond_max:
             violations.append(f"채권 비중({fi_weight*100:.1f}%)이 허용 범위[{self.ips.bond_min}% - {self.ips.bond_max}%]를 벗어남")
         if (ra_weight * 100) < self.ips.alt_min or (ra_weight * 100) > self.ips.alt_max:
-            violations.append(f"대체/실물자산 비중({ra_weight*100:.1f}%)이 비유동성 허용 범위[{self.ips.alt_min}% - {self.ips.alt_max}%]를 벗어남")
+            violations.append(f"대체/실물자산 비중({ra_weight*100:.1f}%)이 허용 범위[{self.ips.alt_min}% - {self.ips.alt_max}%]를 벗어남")
         if self.ips.mode == "nps" and (kr_eq_weight * 100) > self.ips.domestic_equity_max:
             violations.append(f"국내주식 비중({kr_eq_weight*100:.1f}%)이 집중도 상한({self.ips.domestic_equity_max}%)을 초과함")
 
@@ -103,6 +103,7 @@ class CROAgent:
             "cvar_95": round(cvar_95 * 100, 2),
             "estimated_mdd": round(est_mdd * 100, 2),
             "effective_n": round(eff_n, 2),
+            "effective_n_risk": round(eff_n_risk, 2),
             "exposures": {
                 "equity": round(eq_weight * 100, 2),
                 "fixed_income": round(fi_weight * 100, 2),

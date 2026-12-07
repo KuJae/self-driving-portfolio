@@ -8,6 +8,10 @@ from typing import Dict, List, Any
 import numpy as np
 from app.config import get_asset_classes
 from app.data_loader import get_market_dataset
+from app.metrics import ledoit_wolf_constant_corr_intensity
+
+# 추정이 불가능할 때만 쓰는 기본 수축강도
+FALLBACK_SHRINKAGE = 0.20
 
 
 class CovarianceAgent:
@@ -22,7 +26,8 @@ class CovarianceAgent:
         fx_hedge_pct: float = 50.0,
     ) -> Dict[str, Any]:
         """
-        159개월 야후 파이낸스 실데이터 표본 공분산에 Ledoit-Wolf 수축(20%) 및 거시 국면별 스트레스를 적용합니다.
+        야후 파이낸스 월간 실데이터 표본 공분산에 Ledoit-Wolf(2004) 상수상관 타깃 수축을 적용합니다.
+        수축강도 δ*는 고정값이 아니라 표본에서 최적값을 추정하며, 이후 거시 국면별 스트레스를 곱합니다.
         """
         data = get_market_dataset(asset_ids, mode=mode, fx_hedge_pct=fx_hedge_pct)
         base_cov = data["covariance_matrix"]
@@ -42,14 +47,16 @@ class CovarianceAgent:
         }
         regime_factor = stress_map.get(slug, 1.08)
 
-        # Ledoit-Wolf-style shrinkage toward structured constant-correlation target
+        # Ledoit-Wolf (2004) shrinkage toward constant-correlation target (δ* estimated from data)
         n = len(asset_ids)
         upper_idx = np.triu_indices(n, k=1)
         mean_corr = float(np.mean(base_corr[upper_idx])) if n > 1 else 0.0
         target_corr = np.full((n, n), mean_corr)
         np.fill_diagonal(target_corr, 1.0)
 
-        shrinkage_intensity = 0.20
+        est = ledoit_wolf_constant_corr_intensity(data["returns_matrix"])
+        shrinkage_estimated = est is not None
+        shrinkage_intensity = round(est, 3) if shrinkage_estimated else FALLBACK_SHRINKAGE
         shrunk_corr = (1.0 - shrinkage_intensity) * base_corr + shrinkage_intensity * target_corr
         np.fill_diagonal(shrunk_corr, 1.0)
 
@@ -81,10 +88,13 @@ class CovarianceAgent:
             "raw_correlation_matrix": base_corr,
             "volatilities": shrunk_vols,
             "shrinkage_intensity": shrinkage_intensity,
+            "shrinkage_estimated": shrinkage_estimated,
             "regime_stress_factor": regime_factor,
             "fx_hedge_pct": fx_hedge_pct if mode == "nps" else 0.0,
-            "sample_months": data.get("sample_months", 159),
-            "data_source": data.get("source", "Yahoo Finance 159개월 실데이터"),
+            "sample_months": data.get("sample_months"),
+            "period_start": data.get("period_start"),
+            "period_end": data.get("period_end"),
+            "data_source": data.get("source", "Yahoo Finance 월간 실데이터"),
             "cond_number_raw": round(cond_raw, 1),
             "cond_number_shrunk": round(cond_shrunk, 1),
             "avg_corr_raw": avg_corr_raw,
@@ -93,8 +103,9 @@ class CovarianceAgent:
             "raw_corr_list": [[round(float(x), 2) for x in row] for row in base_corr],
             "shrunk_corr_list": [[round(float(x), 2) for x in row] for row in shrunk_corr],
             "narrative": (
-                f"{data.get('source', 'Yahoo Finance 159개월 실데이터')} 표본 공분산에 "
-                f"Ledoit-Wolf 수축({int(shrinkage_intensity*100)}%, 조건수 {cond_raw:.0f}→{cond_shrunk:.0f}) 및 "
+                f"{data.get('source', 'Yahoo Finance 월간 실데이터')} 표본 공분산에 "
+                f"Ledoit-Wolf 상수상관 수축({'표본 추정 최적강도' if shrinkage_estimated else '기본값'} "
+                f"δ*={shrinkage_intensity:.2f}, 조건수 {cond_raw:.0f}→{cond_shrunk:.0f}) 및 "
                 f"'{macro_regime}' 국면 스트레스({regime_factor:.2f}배)를 적용했습니다."
             ),
         }

@@ -1,7 +1,7 @@
 """
 Data loader module for historical asset prices, returns, and statistical matrices.
 Computes annualized mean returns, volatilities, correlation, and covariance matrices
-DIRECTLY from the 159-month real Yahoo Finance monthly return CSVs
+DIRECTLY from the real Yahoo Finance monthly return CSVs (2013-07 ~ latest full month)
 (nps_monthly_returns.csv for NPS KRW mode, etf_monthly_returns.csv for Paper USD mode).
 """
 
@@ -47,7 +47,7 @@ def get_market_dataset(
     fx_hedge_pct: float = 50.0,
 ) -> Dict:
     """
-    야후 파이낸스 159개월 실제 월간 수익률 CSV에서 직접 연율화 수익률·변동성·상관계수·공분산 행렬을 산출합니다.
+    야후 파이낸스 실제 월간 수익률 CSV(전 기간)에서 직접 연율화 수익률·변동성·상관계수·공분산 행렬을 산출합니다.
     NPS 모드에서는 IPS에 지정된 전략적 환헤지 비율(fx_hedge_pct: 0/50/100%)로 USD 자산을 원화(KRW) 환산하여
     국내자산과 동일 통화 기준으로 공분산을 추정합니다.
     """
@@ -103,6 +103,9 @@ def get_market_dataset(
         "correlation_matrix": corr,
         "covariance_matrix": cov,
         "sample_months": int(len(df)),
+        "period_start": str(df.index[0]),
+        "period_end": str(df.index[-1]),
+        "returns_matrix": ret_mat,
         "fx_hedge_pct": fx_hedge_pct if mode == "nps" else 0.0,
         "source": f"Yahoo Finance {len(df)}개월 실데이터 ({df.index[0]}~{df.index[-1]}){fx_tag}",
         "stats": stats,
