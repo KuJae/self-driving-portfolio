@@ -74,7 +74,7 @@ export const Header: React.FC<HeaderProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              국민연금 (6모델·KRW)
+              국민연금 (8모델·KRW)
             </button>
             <button
               type="button"

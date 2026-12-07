@@ -50,7 +50,13 @@ export const BacktestTab: React.FC<BacktestTabProps> = ({ data }) => {
   const [error, setError] = useState<string | null>(null);
   const [overlay, setOverlay] = useState<string | null>(null);
   const [costBps, setCostBps] = useState<number>(10);
-  const [fxHedge, setFxHedge] = useState<number>(50);
+  const [fxHedge, setFxHedge] = useState<number>(data.ips.fx_hedge_ratio ?? 50);
+
+  useEffect(() => {
+    if (data.ips.fx_hedge_ratio !== undefined) {
+      setFxHedge(data.ips.fx_hedge_ratio);
+    }
+  }, [data.ips.fx_hedge_ratio]);
 
   const mode = data.mode || data.ips.mode || 'nps';
   const isNps = mode === 'nps';

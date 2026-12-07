@@ -1,7 +1,7 @@
 """
 Configuration and IPS (Investment Policy Statement) definitions
 Supports dual mode:
-  1) 'nps' (기본 실무 모드): 국민연금 기준포트폴리오 (위험 65% / 안전 35%) + 국내자산(KOSPI200·국고채 3Y/10Y) + 핵심 6개 모델 + 원화(KRW) 환산
+  1) 'nps' (기본 실무 모드): 국민연금 기준포트폴리오 (위험 65% / 안전 35%) + 국내자산(KOSPI200·국고채 3Y/10Y) + 핵심 8개 모델(TPA·적대적분산기 포함) + 원화(KRW) 환산
   2) 'paper' (논문 재현 모드): Andrew Ang et al. (2026) 원문 미국 18 ETF (USD) + 60/40 벤치마크 + 21개 전체 모델
 """
 
@@ -66,14 +66,16 @@ NPS_ASSET_CLASSES: List[Dict[str, Any]] = DOMESTIC_ASSET_CLASSES + [
     for a in ASSET_CLASSES
 ]
 
-# 국민연금 실무 모드 핵심 6개 모델 (4대 패밀리 정예)
+# 국민연금 실무 모드 핵심 8개 모델 (4대 패밀리 정예 + TPA + 적대적 분산기)
 NPS_CORE_MODEL_KEYS: List[str] = [
-    "market_cap",      # A: 기준포트폴리오 (65/35)
-    "equal_weight",    # A: 동일가중 (1/N)
-    "max_sharpe",      # B: 최대 샤프 (마코위츠 MVO)
-    "black_litterman", # B: 정식 베이지안 블랙-리터만 (Π+Q+Ω)
-    "risk_parity",     # C: 위험균형 (Risk Parity)
-    "cvar_opt",        # D: CVaR 꼬리위험 최적화
+    "market_cap",              # A: 기준포트폴리오 (65/35)
+    "equal_weight",            # A: 동일가중 (1/N)
+    "max_sharpe",              # B: 최대 샤프 (마코위츠 MVO)
+    "black_litterman",         # B: 정식 베이지안 블랙-리터만 (Π+Q+Ω)
+    "risk_parity",             # C: 위험균형 (Risk Parity)
+    "cvar_opt",                # D: CVaR 꼬리위험 최적화
+    "tpa",                     # D: 통합 포트폴리오 배분 (TPA)
+    "adversarial_diversifier", # D: 적대적 분산기 (Adversarial Diversifier)
 ]
 
 
@@ -83,7 +85,7 @@ def get_asset_classes(mode: str = "nps") -> List[Dict[str, Any]]:
 
 class IPSConfig(BaseModel):
     """Investment Policy Statement governing the autonomous multi-agent pipeline"""
-    mode: str = Field(default="nps", description="운용 모드 ('nps': 국민연금 65/35 핵심 6모델, 'paper': 논문 60/40 21모델)")
+    mode: str = Field(default="nps", description="운용 모드 ('nps': 국민연금 65/35 핵심 8모델, 'paper': 논문 60/40 21모델)")
     universe_ids: List[str] = Field(
         default_factory=lambda: [a["id"] for a in NPS_ASSET_CLASSES],
         description="포트폴리오 투자 가능 자산군 유니버스"
@@ -96,9 +98,15 @@ class IPSConfig(BaseModel):
     tracking_error_limit: float = Field(default=6.0, description="기준포트폴리오 대비 사전 트래킹 에러 한도 (%)")
     equity_min: float = Field(default=25.0, description="최소 주식 비중 (%)")
     equity_max: float = Field(default=65.0, description="최대 주식 비중 (%)")
+    bond_min: float = Field(default=20.0, description="최소 채권 비중 (%)")
+    bond_max: float = Field(default=60.0, description="최대 채권 비중 (%)")
+    alt_min: float = Field(default=0.0, description="최소 대체/실물자산 비중 (비유동성 하한, %)")
+    alt_max: float = Field(default=25.0, description="최대 대체/실물자산 비중 (비유동성 상한, %)")
+    domestic_equity_max: float = Field(default=25.0, description="국내주식 집중도 상한 (%)")
+    fx_hedge_ratio: float = Field(default=50.0, description="전략적 원/달러 환헤지 비율 (0 / 50 / 100%)")
     cash_min: float = Field(default=2.0, description="최소 현금 버퍼 비중 (%)")
     rebalance_frequency: str = Field(default="분기별 (Quarterly)", description="정기 리밸런싱 주기")
-    autonomy_level: str = Field(default="L3 (조건부 자율화 - 기금운용위원회 승인)", description="SAE J3016 자율주행 단계")
+    autonomy_level: str = Field(default="L3 (조건부 자율화 - 위원회 최종 승인)", description="SAE J3016 자율주행 단계")
 
 
 def get_default_ips(mode: str = "nps") -> IPSConfig:
@@ -114,8 +122,14 @@ def get_default_ips(mode: str = "nps") -> IPSConfig:
             tracking_error_limit=6.0,
             equity_min=25.0,
             equity_max=65.0,
+            bond_min=15.0,
+            bond_max=65.0,
+            alt_min=0.0,
+            alt_max=30.0,
+            domestic_equity_max=100.0,
+            fx_hedge_ratio=0.0,
             cash_min=2.0,
-            autonomy_level="L3 (조건부 자율화 - 이사회 승인)",
+            autonomy_level="L3 (조건부 자율화 - 위원회 최종 승인)",
         )
     return IPSConfig()
 

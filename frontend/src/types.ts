@@ -9,6 +9,12 @@ export interface IPSConfig {
   tracking_error_limit: number;
   equity_min: number;
   equity_max: number;
+  bond_min?: number;
+  bond_max?: number;
+  alt_min?: number;
+  alt_max?: number;
+  domestic_equity_max?: number;
+  fx_hedge_ratio?: number;
   cash_min: number;
   rebalance_frequency: string;
   autonomy_level: string;
@@ -30,6 +36,7 @@ export interface MacroStep {
   fred_source?: string;
   fred_fetched_at?: string;
   fred_indicators?: Record<string, FredIndicatorItem>;
+  kr_indicators?: Record<string, FredIndicatorItem>;
   regime: string;
   regime_slug: string;
   confidence: number;
@@ -59,6 +66,7 @@ export interface CMAAsset {
   asset_name: string;
   category: string;
   ticker: string;
+  currency?: string;
   expected_return: number;
   expected_return_pct: number;
   auto_blend_pct: number;
@@ -90,6 +98,65 @@ export interface PeerReviewItem {
   target: string;
   review_type: string;
   comment: string;
+}
+
+export interface RevisionItem {
+  method_key: string;
+  name: string;
+  category: string;
+  revision_note: string;
+  before: {
+    sharpe: number;
+    tracking_error: number;
+    effective_n: number;
+    volatility: number;
+  };
+  after: {
+    sharpe: number;
+    tracking_error: number;
+    effective_n: number;
+    volatility: number;
+  };
+}
+
+export interface EnsembleComparisonItem {
+  key: string;
+  name: string;
+  expected_return_pct: number;
+  volatility_pct: number;
+  sharpe_ratio: number;
+  tracking_error_pct: number;
+  effective_n: number;
+  max_drawdown_est_pct: number;
+  is_selected: boolean;
+  rationale: string;
+}
+
+export interface MetaCalibrationItem {
+  asset_id: string;
+  ticker: string;
+  name: string;
+  category: string;
+  realized_13y_pct: number;
+  cma_forecast_pct: number;
+  calibration_gap_pct: number;
+  note: string;
+}
+
+export interface RunHistoryEntry {
+  run_id: number;
+  timestamp: string;
+  mode: string;
+  scenario_id: string;
+  regime: string;
+  fx_hedge_ratio: number;
+  expected_return_pct: number;
+  volatility_pct: number;
+  sharpe_ratio: number;
+  tracking_error_pct: number;
+  equity_pct: number;
+  eligible_str: string;
+  status: string;
 }
 
 export interface AssetBreakdownItem {
@@ -148,7 +215,16 @@ export interface CROReportItem {
     fixed_income: number;
     real_assets: number;
     cash: number;
+    domestic_equity?: number;
   };
+}
+
+export interface CovarianceAssetLabel {
+  id: string;
+  ticker: string;
+  name: string;
+  category: string;
+  vol_pct: number;
 }
 
 export interface PipelineResult {
@@ -163,6 +239,14 @@ export interface PipelineResult {
   covariance_step: {
     shrinkage_intensity: number;
     regime_stress_factor: number;
+    fx_hedge_pct?: number;
+    cond_number_raw?: number;
+    cond_number_shrunk?: number;
+    avg_corr_raw?: number;
+    avg_corr_shrunk?: number;
+    asset_labels?: CovarianceAssetLabel[];
+    raw_corr_list?: number[][];
+    shrunk_corr_list?: number[][];
     narrative: string;
   };
   pc_step: {
@@ -193,6 +277,9 @@ export interface PipelineResult {
     peer_reviews: PeerReviewItem[];
     total_reviews_count: number;
     diversity_families_count: number;
+    diversity_constraint_applied?: boolean;
+    diversity_note?: string;
+    revision_summary?: RevisionItem[];
     family_assumptions?: Array<{
       family: string;
       core_assumption: string;
@@ -203,8 +290,10 @@ export interface PipelineResult {
   };
   ensemble_step: {
     method_weights: Record<string, number>;
+    ensemble_comparison?: EnsembleComparisonItem[];
     final_portfolio: FinalPortfolio;
   };
+  meta_calibration?: MetaCalibrationItem[];
   governance?: Governance;
   board_memo: string;
   timestamp: string;

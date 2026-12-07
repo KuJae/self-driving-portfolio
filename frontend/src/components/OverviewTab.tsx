@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   PieChart,
   Pie,
@@ -14,8 +14,8 @@ import {
   ReferenceArea,
   Legend,
 } from 'recharts';
-import { CheckCircle2, ShieldCheck, ShieldAlert } from 'lucide-react';
-import type { PipelineResult } from '../types';
+import { CheckCircle2, ShieldCheck, ShieldAlert, History, ChevronDown, ChevronUp } from 'lucide-react';
+import type { PipelineResult, RunHistoryEntry } from '../types';
 import { InfoTooltip } from './InfoTooltip';
 import { PipelineVisualizer } from './PipelineVisualizer';
 
@@ -23,6 +23,7 @@ interface OverviewTabProps {
   data: PipelineResult;
   activeStage: number;
   onSelectStage: (stage: number) => void;
+  runHistory?: RunHistoryEntry[];
 }
 
 const CATEGORY_COLORS: Record<string, string> = {
@@ -41,7 +42,8 @@ const LIGHT_TOOLTIP = {
   boxShadow: '0 4px 12px rgba(15, 23, 42, 0.08)',
 };
 
-export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onSelectStage }) => {
+export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onSelectStage, runHistory = [] }) => {
+  const [metaOpen, setMetaOpen] = useState(false);
   const fp = data.ensemble_step.final_portfolio;
   const exp = fp.category_exposures;
   const comp = fp.benchmark_comparison;
@@ -172,6 +174,16 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
               <strong className="font-mono text-[#0F172A] tabular-nums">{fp.effective_n}개</strong>
               <span className="text-[11px] text-slate-400 tabular-nums">(/ {fp.asset_breakdown.length}개)</span>
             </div>
+
+            {isNps && (
+              <div className="flex items-center gap-1.5">
+                <span className="text-slate-500">전략적 환헤지</span>
+                <strong className="font-mono text-indigo-700 tabular-nums">{data.ips.fx_hedge_ratio ?? 50}%</strong>
+                <span className="text-[11px] text-slate-400 tabular-nums">
+                  (대체 [{data.ips.alt_min ?? 0}~{data.ips.alt_max ?? 25}%])
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="flex items-center gap-1.5">
@@ -434,6 +446,114 @@ export const OverviewTab: React.FC<OverviewTabProps> = ({ data, activeStage, onS
             </tbody>
           </table>
         </div>
+      </div>
+
+      {/* P3: Meta-Agent 사후 학습 보정 로그 및 실행 이력 (Run History) */}
+      <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setMetaOpen((v) => !v)}
+          className="w-full px-5 py-3.5 flex items-center justify-between text-left hover:bg-slate-50 transition"
+        >
+          <div className="flex items-center gap-2">
+            <History className="h-4 w-4 text-blue-700" />
+            <div>
+              <h3 className="text-sm font-bold text-[#0F172A]">
+                Meta-Agent 사후 보정 로그 & 실행 이력 (Run History · {runHistory.length}건)
+              </h3>
+              <p className="text-[11px] text-slate-500">
+                13년 실제 실현수익률 vs 현재 CMA 기대수익률 편차 분석 및 시나리오·IPS 변경 실행 감사 로그
+              </p>
+            </div>
+          </div>
+          {metaOpen ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
+        </button>
+
+        {metaOpen && (
+          <div className="border-t border-slate-200 p-5 space-y-5">
+            {data.meta_calibration && data.meta_calibration.length > 0 && (
+              <div>
+                <h4 className="text-xs font-bold text-slate-800 mb-2">
+                  과거 159개월 실현 연평균 수익률 vs 현재 10년 CMA 예측 보정 편차 (상위 8개 자산)
+                </h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-2 px-3">자산군</th>
+                        <th className="py-2 px-2.5 text-right">과거 13년 실현</th>
+                        <th className="py-2 px-2.5 text-right">현재 CMA 전망</th>
+                        <th className="py-2 px-2.5 text-right">보정 편차</th>
+                        <th className="py-2 px-3">Meta-Agent 해석</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {data.meta_calibration.map((c) => (
+                        <tr key={c.asset_id} className="hover:bg-slate-50">
+                          <td className="py-2 px-3 font-medium text-slate-900">
+                            {c.name} <span className="font-mono text-[10px] text-slate-400">({c.ticker})</span>
+                          </td>
+                          <td className="py-2 px-2.5 text-right font-mono text-slate-600">{c.realized_13y_pct.toFixed(2)}%</td>
+                          <td className="py-2 px-2.5 text-right font-mono font-semibold text-blue-700">{c.cma_forecast_pct.toFixed(2)}%</td>
+                          <td
+                            className={`py-2 px-2.5 text-right font-mono font-bold ${
+                              c.calibration_gap_pct < 0 ? 'text-rose-700' : 'text-emerald-700'
+                            }`}
+                          >
+                            {c.calibration_gap_pct > 0 ? `+${c.calibration_gap_pct.toFixed(2)}%p` : `${c.calibration_gap_pct.toFixed(2)}%p`}
+                          </td>
+                          <td className="py-2 px-3 text-[11px] text-slate-600">{c.note}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {runHistory.length > 0 && (
+              <div>
+                <h4 className="text-xs font-bold text-slate-800 mb-2">파이프라인 실행 이력 (최근 {runHistory.length}회)</h4>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="py-2 px-2.5 text-center">#</th>
+                        <th className="py-2 px-2.5">실행 시각</th>
+                        <th className="py-2 px-2.5">모드</th>
+                        <th className="py-2 px-2.5">거시 시나리오</th>
+                        <th className="py-2 px-2.5 text-right">환헤지</th>
+                        <th className="py-2 px-2.5 text-right">기대수익</th>
+                        <th className="py-2 px-2.5 text-right">변동성</th>
+                        <th className="py-2 px-2.5 text-right">샤프</th>
+                        <th className="py-2 px-2.5 text-right">주식비중</th>
+                        <th className="py-2 px-2.5 text-center">적격</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 tabular-nums">
+                      {runHistory.slice(0, 10).map((h) => (
+                        <tr key={h.run_id} className="hover:bg-slate-50">
+                          <td className="py-1.5 px-2.5 text-center font-mono text-slate-400">{h.run_id}</td>
+                          <td className="py-1.5 px-2.5 font-mono text-[11px] text-slate-600">{h.timestamp}</td>
+                          <td className="py-1.5 px-2.5 font-semibold text-slate-800 uppercase">{h.mode}</td>
+                          <td className="py-1.5 px-2.5 text-slate-700">{h.regime}</td>
+                          <td className="py-1.5 px-2.5 text-right font-mono text-slate-600">
+                            {h.mode === 'nps' ? `${h.fx_hedge_ratio}%` : '-'}
+                          </td>
+                          <td className="py-1.5 px-2.5 text-right font-mono font-semibold text-slate-900">{h.expected_return_pct.toFixed(2)}%</td>
+                          <td className="py-1.5 px-2.5 text-right font-mono text-slate-600">{h.volatility_pct.toFixed(2)}%</td>
+                          <td className="py-1.5 px-2.5 text-right font-mono font-bold text-blue-700">{h.sharpe_ratio.toFixed(3)}</td>
+                          <td className="py-1.5 px-2.5 text-right font-mono text-slate-700">{h.equity_pct.toFixed(1)}%</td>
+                          <td className="py-1.5 px-2.5 text-center font-mono text-emerald-700 font-semibold">{h.eligible_str}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

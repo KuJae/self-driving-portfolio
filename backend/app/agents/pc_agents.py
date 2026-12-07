@@ -1,12 +1,17 @@
 """
 Portfolio Construction (PC) Agents (한글화).
-21개 최적화 및 휴리스틱 알고리즘 구현 (논문 Section 3.4 및 Exhibit 5).
+- 국민연금(NPS) 실무 모드: 핵심 8개 모델 (기준포트폴리오·동일가중·MVO·블랙-리터만·위험균형·CVaR·TPA·적대적 분산기)
+- 논문 재현 모드: Andrew Ang et al. (2026) Exhibit 5 전체 21개 모델
+  * 역변동성 가중 / 변동성 타겟팅 / 계층적 위험균형(HRP: Lopez de Prado 2016) 각각 독립 수식 구현
 """
 
 from typing import Dict, List, Any, Optional
 import numpy as np
 from scipy.optimize import minimize
-from app.config import ASSET_CLASSES, NPS_CORE_MODEL_KEYS, get_asset_classes
+from scipy.cluster.hierarchy import linkage, leaves_list
+from scipy.spatial.distance import squareform
+from app.config import get_asset_classes
+
 
 class PortfolioConstructionEngine:
     def __init__(
@@ -52,10 +57,37 @@ class PortfolioConstructionEngine:
         inv_var = 1.0 / np.maximum(self.vols ** 2, 1e-6)
         return self._normalize(inv_var)
 
-    def calc_volatility_targeting(self, target_vol: float = 0.08) -> np.ndarray:
-        inv_vol = 1.0 / np.maximum(self.vols, 1e-4)
-        scaled = inv_vol * (target_vol / np.mean(self.vols))
-        return self._normalize(scaled)
+    def calc_volatility_targeting(self, target_vol: float = 0.10) -> np.ndarray:
+        """
+        실제 변동성 타겟팅(Volatility Targeting):
+        위험자산(주식·실물) 동일가중 슬리브와 안전자산(채권·현금) 슬리브를 목표 변동성(target_vol=10%)에
+        정확히 일치하도록 동적 배분합니다 (단순 역변동성 가중과 수학적으로 완전히 독립).
+        """
+        risky_w = np.zeros(self.n)
+        safe_w = np.zeros(self.n)
+        for i, aid in enumerate(self.asset_ids):
+            item = next((a for a in self.asset_classes if a["id"] == aid), {})
+            cat = item.get("category", "")
+            if cat in ("주식", "실물자산"):
+                risky_w[i] = 1.0 / max(self.vols[i], 0.05)
+            else:
+                safe_w[i] = 1.0 / max(self.vols[i], 0.01)
+
+        risky_w = self._normalize(risky_w)
+        safe_w = self._normalize(safe_w)
+
+        # alpha * risky_w + (1 - alpha) * safe_w 의 변동성이 target_vol에 가장 근접하는 alpha 탐색
+        best_alpha = 0.65
+        best_err = float("inf")
+        for alpha in np.linspace(0.15, 0.95, 81):
+            w = alpha * risky_w + (1.0 - alpha) * safe_w
+            v = float(np.sqrt(np.dot(w, np.dot(self.cov, w))))
+            err = abs(v - target_vol)
+            if err < best_err:
+                best_err = err
+                best_alpha = float(alpha)
+
+        return self._normalize(best_alpha * risky_w + (1.0 - best_alpha) * safe_w)
 
     # --- Category B: 수익률 최적화 (Return-Optimized) ---
     def calc_max_sharpe(self) -> np.ndarray:
@@ -72,21 +104,19 @@ class PortfolioConstructionEngine:
     def calc_black_litterman(self) -> np.ndarray:
         """
         정식 베이지안 블랙-리터만(Black-Litterman) 모형:
-        1) 사전 시장 균형 수익률: Pi = delta * Sigma * w_mkt (60/40 벤치마크 기준)
+        1) 사전 시장 균형 수익률: Pi = rf + delta * Sigma * w_mkt
         2) 투자자 전망(View): P = I_n, Q = 2단계 CMA Judge 기대수익률
-        3) 전망 불확실성(Omega): 2단계 6대 CMA 모형 간 예측 분산도 + tau * diag(Sigma)
+        3) 전망 불확실성(Omega): 2단계 6대 CMA 모형 간 예측 분산도 + 0.5 * tau * diag(Sigma)
         4) 사후 기대수익률(mu_BL) 및 사후 공분산(Sigma_BL) 결합 후 효용 극대화
         """
         delta = 2.5
         tau = 0.05
         w_mkt = self.calc_market_cap_weight()
-        # Pi는 무위험수익률(rf)을 포함한 총기대수익률 기준으로 산출 (Q와 동일 기준)
         pi = self.rf + delta * np.dot(self.cov, w_mkt)
 
         P = np.eye(self.n)
         Q = self.mu.copy()
 
-        # 2단계 CMA 모형 간 분산(의견 불일치 정도)으로 전망 불확실성 Omega 산출
         view_stds = np.zeros(self.n)
         tau_cov = tau * self.cov
         if self.cma_results:
@@ -216,9 +246,53 @@ class PortfolioConstructionEngine:
         return self._normalize(res.x)
 
     def calc_hierarchical_risk_parity(self) -> np.ndarray:
-        inv_vols = 1.0 / self.vols
-        cluster_weights = inv_vols / np.sum(inv_vols)
-        return self._normalize(cluster_weights)
+        """
+        정식 Marcos López de Prado (2016) 계층적 위험균형 (HRP):
+        1) 상관행렬 거리 d_ij = sqrt(0.5 * (1 - rho_ij)) 기반 계층적 군집화 (Ward Linkage)
+        2) 준대각화 (Quasi-Diagonalization)로 유사 자산 인접 정렬
+        3) 재귀적 이분할 (Recursive Bisection)로 하위 클러스터 간 역분산 비중 배분
+        """
+        if self.n <= 2:
+            return self.calc_inverse_variance()
+
+        corr = self.cov / np.outer(self.vols, self.vols)
+        corr = np.clip(corr, -1.0, 1.0)
+        np.fill_diagonal(corr, 1.0)
+
+        dist = np.sqrt(np.maximum(0.0, 0.5 * (1.0 - corr)))
+        np.fill_diagonal(dist, 0.0)
+        condensed = squareform(dist, checks=False)
+        link = linkage(condensed, method="ward")
+        sort_ix = list(leaves_list(link))
+
+        def _cluster_var(indices: List[int]) -> float:
+            sub_cov = self.cov[np.ix_(indices, indices)]
+            ivp = 1.0 / np.maximum(np.diag(sub_cov), 1e-8)
+            ivp /= np.sum(ivp)
+            return float(np.dot(ivp, np.dot(sub_cov, ivp)))
+
+        w = np.ones(self.n)
+        clusters = [sort_ix]
+        while clusters:
+            next_clusters = []
+            for cl in clusters:
+                if len(cl) <= 1:
+                    continue
+                mid = len(cl) // 2
+                left = cl[:mid]
+                right = cl[mid:]
+                v_left = max(_cluster_var(left), 1e-10)
+                v_right = max(_cluster_var(right), 1e-10)
+                alpha = 1.0 - v_left / (v_left + v_right)
+                w[left] *= alpha
+                w[right] *= (1.0 - alpha)
+                if len(left) > 1:
+                    next_clusters.append(left)
+                if len(right) > 1:
+                    next_clusters.append(right)
+            clusters = next_clusters
+
+        return self._normalize(w)
 
     def calc_maximum_diversification(self) -> np.ndarray:
         def neg_dr(w):
@@ -259,18 +333,35 @@ class PortfolioConstructionEngine:
         return self._normalize(w)
 
     def calc_total_portfolio_allocation(self) -> np.ndarray:
+        """
+        통합 포트폴리오 배분 (TPA - Total Portfolio Approach):
+        국민연금 기준포트폴리오(위험 65% / 안전 35%)의 핵심 철학을 반영해,
+        고정 자산군 사일로 대신 전체 포트폴리오 관점에서 위험예산(성장·인플레·방어)과
+        CMA 기대수익률/변동성 효율(Sharpe Tilt)을 결합해 자산군 간 동적 배분합니다.
+        """
         weights = np.zeros(self.n)
+        cat_indices: Dict[str, List[int]] = {"주식": [], "채권": [], "실물자산": [], "현금": []}
         for i, aid in enumerate(self.asset_ids):
-            item = next((a for a in ASSET_CLASSES if a["id"] == aid), {})
-            cat = item.get("category", "")
-            if cat == "주식":
-                weights[i] = 0.45 / 6.0
-            elif cat == "채권":
-                weights[i] = 0.43 / 8.0
-            elif cat == "실물자산":
-                weights[i] = 0.07 / 3.0
-            else:
-                weights[i] = 0.05
+            item = next((a for a in self.asset_classes if a["id"] == aid), {})
+            cat = item.get("category", "현금")
+            cat_indices.setdefault(cat, []).append(i)
+
+        if self.mode == "nps":
+            # 국민연금 TPA: 위험자산(주식 48% + 대체/실물 15% = 63%), 안전자산(채권 34% + 현금 3% = 37%)
+            budgets = {"주식": 0.48, "채권": 0.34, "실물자산": 0.15, "현금": 0.03}
+        else:
+            budgets = {"주식": 0.46, "채권": 0.41, "실물자산": 0.08, "현금": 0.05}
+
+        for cat, budget in budgets.items():
+            idxs = cat_indices.get(cat, [])
+            if not idxs:
+                continue
+            # 각 슬리브 내부에서 CMA 기대수익률 / 변동성 효율(양수 바닥)로 동적 가중
+            scores = np.array([max(self.mu[i] - 0.5 * self.rf, 0.005) / max(self.vols[i], 0.02) for i in idxs])
+            scores = scores / np.sum(scores)
+            for idx, sc in zip(idxs, scores):
+                weights[idx] = budget * sc
+
         return self._normalize(weights)
 
     # --- Category E: PC-Researcher (자율 탐색 기법) ---
@@ -278,7 +369,7 @@ class PortfolioConstructionEngine:
         def neg_entropy(w):
             w_clipped = np.maximum(w, 1e-8)
             return np.sum(w_clipped * np.log(w_clipped))
-        
+
         target_sharpe_floor = 0.35
         def sharpe_floor_con(w):
             ret = np.dot(w, self.mu)
@@ -297,7 +388,7 @@ class PortfolioConstructionEngine:
     def calc_adversarial_diversifier(self, centroid_weights: np.ndarray) -> np.ndarray:
         w_max_sharpe = self.calc_max_sharpe()
         max_sharpe_val = (np.dot(w_max_sharpe, self.mu) - self.rf) / max(np.sqrt(np.dot(w_max_sharpe, np.dot(self.cov, w_max_sharpe))), 1e-4)
-        sharpe_floor = 0.75 * max_sharpe_val
+        sharpe_floor = 0.70 * max_sharpe_val
 
         def neg_tracking_variance(w):
             diff = w - centroid_weights
@@ -323,12 +414,6 @@ class PortfolioConstructionEngine:
         min_vol: float,
         max_vol: float,
     ) -> Dict[str, Any]:
-        """
-        타깃 변동성 매칭(Target Volatility Matching):
-        비차입(Long-only) 상태에서 IPS 최소 변동성 하한(min_vol)에 미달하는 우수 저변동성 모델에 대해,
-        원래 포트폴리오 구조와의 추적 분산((w - w_orig)^T Sigma (w - w_orig))을 최소화하면서
-        변동성을 목표 하한(min_vol + 0.3%p) 이상으로 스케일링합니다.
-        """
         orig_vol = float(np.sqrt(np.dot(w_orig, np.dot(self.cov, w_orig))))
         if orig_vol >= min_vol and orig_vol <= max_vol:
             return {
@@ -354,7 +439,6 @@ class PortfolioConstructionEngine:
             vol_con,
         )
         bnds = tuple((0.0, 0.40) for _ in range(self.n))
-        # 초기값은 변동성이 높은 쪽(원래 비중과 시총가중/최대샤프 혼합)에서 시작해 수렴 안정성 확보
         x0 = self._normalize(0.5 * w_orig + 0.5 * self.calc_market_cap_weight())
         res = minimize(obj_tracking_var, x0, bounds=bnds, constraints=cons, method='SLSQP')
         w_scaled = self._normalize(res.x) if res.success else w_orig
@@ -372,13 +456,22 @@ class PortfolioConstructionEngine:
         bench_name = "기준포트폴리오 (65/35)" if self.mode == "nps" else "시가총액 가중"
 
         if self.mode == "nps":
-            # 국민연금 실무 모드: 4대 패밀리 핵심 6개 모델 정예 구성
+            # 국민연금 실무 모드: 4대 패밀리 핵심 8개 모델 (TPA + 적대적 분산기 포함)
             methods["market_cap"] = {"name": bench_name, "category": "A: 휴리스틱", "weights": self.calc_market_cap_weight()}
             methods["equal_weight"] = {"name": "동일 가중 (1/N)", "category": "A: 휴리스틱", "weights": self.calc_equal_weight()}
             methods["max_sharpe"] = {"name": "최대 샤프 비율 (MVO)", "category": "B: 수익률최적화", "weights": self.calc_max_sharpe()}
             methods["black_litterman"] = {"name": "블랙-리터만 모형 (Π·Q·Ω)", "category": "B: 수익률최적화", "weights": self.calc_black_litterman()}
             methods["risk_parity"] = {"name": "위험균형 (Risk Parity)", "category": "C: 위험구조화", "weights": self.calc_risk_parity()}
             methods["cvar_opt"] = {"name": "CVaR(조건부 손실) 최적화", "category": "D: 비전통적", "weights": self.calc_cvar_optimization()}
+            methods["tpa"] = {"name": "통합 포트폴리오 배분 (TPA)", "category": "D: 비전통적", "weights": self.calc_total_portfolio_allocation()}
+
+            first_7_weights = [m["weights"] for m in methods.values()]
+            centroid = np.mean(first_7_weights, axis=0)
+            methods["adversarial_diversifier"] = {
+                "name": "적대적 분산기 (Adversarial)",
+                "category": "D: 비전통적",
+                "weights": self.calc_adversarial_diversifier(centroid),
+            }
         else:
             # 논문 재현 모드: Exhibit 5 전체 21개 모델
             methods["equal_weight"] = {"name": "동일 가중 (1/N)", "category": "A: 휴리스틱", "weights": self.calc_equal_weight()}

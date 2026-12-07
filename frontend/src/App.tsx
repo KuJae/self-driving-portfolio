@@ -6,7 +6,7 @@ import { CmaTab } from './components/CmaTab';
 import { BoardMemoTab } from './components/BoardMemoTab';
 import { BacktestTab } from './components/BacktestTab';
 import { IpsModal } from './components/IpsModal';
-import type { PipelineResult, IPSConfig } from './types';
+import type { PipelineResult, IPSConfig, RunHistoryEntry } from './types';
 import { LayoutDashboard, Users, Scale, FileText, History, AlertCircle, RefreshCw, ShieldAlert } from 'lucide-react';
 
 const API_BASE_URL = '';
@@ -29,6 +29,8 @@ const parseHashTab = (): TabId => {
 export function App() {
   const [mode, setMode] = useState<'nps' | 'paper'>('nps');
   const [data, setData] = useState<PipelineResult | null>(null);
+  const [runHistory, setRunHistory] = useState<RunHistoryEntry[]>([]);
+  const [activeMacroPayload, setActiveMacroPayload] = useState<Record<string, unknown> | undefined>(undefined);
   const [loading, setLoading] = useState<boolean>(true);
   const [running, setRunning] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<TabId>(parseHashTab);
@@ -49,6 +51,18 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  const fetchHistory = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE_URL}/api/pipeline/history`);
+      if (res.ok) {
+        const json = await res.json();
+        setRunHistory(json.history || []);
+      }
+    } catch {
+      // ignore non-critical history error
+    }
+  }, []);
+
   const fetchLatestRun = async (targetMode: 'nps' | 'paper' = mode) => {
     try {
       setLoading(true);
@@ -57,6 +71,7 @@ export function App() {
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const json = await res.json();
       setData(json);
+      fetchHistory();
     } catch {
       setError('백엔드 서버와 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.');
     } finally {
@@ -65,6 +80,7 @@ export function App() {
   };
 
   useEffect(() => {
+    setActiveMacroPayload(undefined);
     fetchLatestRun(mode);
   }, [mode]);
 
@@ -73,19 +89,28 @@ export function App() {
     setMode(nextMode);
   };
 
-  const handleRunPipeline = async (customIps?: IPSConfig, customMacro?: Record<string, unknown>) => {
+  const handleRunPipeline = async (
+    customIps?: IPSConfig,
+    customMacro?: Record<string, unknown>,
+    isScenarioClick = false,
+  ) => {
     try {
       setRunning(true);
       setError(null);
+      const macroToSend = isScenarioClick ? customMacro : (customMacro ?? activeMacroPayload);
+      if (isScenarioClick) {
+        setActiveMacroPayload(customMacro);
+      }
       const ipsPayload = customIps ? { ...customIps, mode } : data?.ips ? { ...data.ips, mode } : undefined;
       const res = await fetch(`${API_BASE_URL}/api/pipeline/run`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ ips: ipsPayload, mode, custom_macro: customMacro }),
+        body: JSON.stringify({ ips: ipsPayload, mode, custom_macro: macroToSend }),
       });
       if (!res.ok) throw new Error(`실행 실패: ${res.statusText}`);
       const json = await res.json();
       setData(json);
+      fetchHistory();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       setError('파이프라인 실행 중 오류 발생: ' + msg);
@@ -115,7 +140,7 @@ export function App() {
         onOpenIps={() => setIsIpsOpen(true)}
         onRunPipeline={() => handleRunPipeline()}
         isRunning={running}
-        autonomyLevel={data?.ips.autonomy_level || 'L3 (조건부 자율화)'}
+        autonomyLevel={data?.ips.autonomy_level || 'L3 (조건부 자율화 - 위원회 최종 승인)'}
         governance={data?.governance}
       />
 
@@ -179,13 +204,18 @@ export function App() {
         ) : data ? (
           <div>
             {activeTab === 'overview' && (
-              <OverviewTab data={data} activeStage={activeStage} onSelectStage={handleStageSelect} />
+              <OverviewTab
+                data={data}
+                activeStage={activeStage}
+                onSelectStage={handleStageSelect}
+                runHistory={runHistory}
+              />
             )}
             {activeTab === 'cma' && (
               <CmaTab
                 data={data}
                 isRunning={running}
-                onSelectScenario={(macroPayload) => handleRunPipeline(undefined, macroPayload)}
+                onSelectScenario={(macroPayload) => handleRunPipeline(undefined, macroPayload, true)}
               />
             )}
             {activeTab === 'deliberation' && <VotingTab data={data} />}
